@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vastu flat planner</title>
-<meta name="claude:search" content="A floor plan drawing studio with a Vastu Shastra check, like a simple CAD or architect's planning app. Draw rooms and walls to size in feet-inches or metres, zoom and pan, add dimensions, notes and a large furniture and fittings library, rotate and resize everything, and see the eight Vastu directions over the plan. It lists room areas and rough quantities such as flooring, tiles, paint and bricks, and saves print-ready PDF, PNG or SVG sheets with a title block. It mirrors or turns whole plans, has wall types such as brick, AAC, RCC and gypsum with cutting advice, floor and furniture materials with uploaded textures, inside, centre and outside room sizes, and a 3D view with elevations.">
+<meta name="claude:search" content="A floor plan drawing studio with a Vastu Shastra check, like a simple CAD or architect's planning app. Draw rooms and walls to size in feet-inches or metres, zoom and pan, add dimensions, notes and a large furniture and fittings library, rotate and resize everything, and see the eight Vastu directions over the plan. It lists room areas and rough quantities such as flooring, tiles, paint and bricks, and saves print-ready PDF, PNG or SVG sheets with a title block. It mirrors or turns whole plans, has wall types such as brick, AAC, RCC and gypsum with cutting advice, floor and furniture materials with uploaded textures, inside, centre and outside room sizes, a 3D view with elevations, multiple floors of a building, and a bill of quantities with editable rates and a cost estimate.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Mukta:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -103,6 +103,8 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);verti
 th{font-size:14px;color:var(--soft);font-weight:600}
 td.n,th.n{text-align:right;white-space:nowrap}
 .scroll{overflow-x:auto}
+.boqbar{gap:8px 14px;margin:6px 0 12px}.boqbar>*{flex:0 1 auto}.boqbar label{display:flex;align-items:center;gap:6px;font-size:14px}.boqbar select,.boqbar input[type=number]{min-height:38px;width:auto}
+#boq input{width:7em;min-height:34px;text-align:right;padding:0 6px}#boq tfoot td{font-weight:700;border-bottom:0}#boq tfoot tr:last-child td{font-size:18px;color:var(--kum);border-top:2px solid var(--ink)}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
 @media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
 footer{color:var(--soft);font-size:14px}
@@ -252,6 +254,16 @@ footer{color:var(--soft);font-size:14px}
 <div><h3>Rough quantities</h3><div class="scroll"><table id="qty"><thead><tr><th>Item</th><th class="n">Quantity</th><th>How it is worked out</th></tr></thead><tbody></tbody></table></div>
 <p class="hint">Rough planning figures only. Take final quantities and structural advice from your civil engineer.</p></div>
 </div>
+</div></section>
+
+<section class="band sec"><div class="wrap">
+<h2 id="btitle">Bill of quantities and cost estimate</h2>
+<div class="row boqbar"><label class="chk"><input type="radio" name="boqs" id="boq-all" checked> Whole building</label><label class="chk"><input type="radio" name="boqs" id="boq-one"> This floor</label>
+<label>Currency <select id="boq-cur"><option>₹</option><option>$</option><option>€</option><option>£</option><option>AED</option><option>SAR</option></select></label>
+<label>Contingency % <input type="number" id="boq-cont" min="0" max="50" step="1" style="width:5em"></label><label>GST / tax % <input type="number" id="boq-gst" min="0" max="40" step="1" style="width:5em"></label>
+<button type="button" id="boq-csv">Download CSV</button><button type="button" id="boq-copy">Copy</button><button type="button" id="boq-reset">Reset rates</button></div>
+<div class="scroll"><table id="boq"><thead><tr><th>No.</th><th>Item and specification</th><th class="n">Quantity</th><th>Unit</th><th class="n">Rate</th><th class="n">Amount</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
+<p class="hint" id="boq-note">Sample rates for planning, supply and fixing included. Rates vary a lot by city, brand and specification: type your own in the Rate column and they are kept with the project.</p>
 </div></section>
 
 <section class="band sec report"><div class="wrap">
@@ -730,7 +742,7 @@ function redo(){if(!RED.length)return;UND.push(snapState());S=JSON.parse(RED.pop
 
 let rT=0;
 function update(o={}){link();floorsBar();render();sched3D();if(o.panel!==false)panel();btns();
-clearTimeout(rT);rT=setTimeout(()=>{report();qty();save()},act?400:30)}
+clearTimeout(rT);rT=setTimeout(()=>{report();qty();boq();save()},act?400:30)}
 
 // ---------- pointer ----------
 const ptrs=new Map();let SPACE=false;
@@ -1024,6 +1036,42 @@ QROWS=[['Flooring with '+S.waste+'% wastage',both(fl),'All room and balcony floo
 $('qty').tBodies[0].innerHTML=QROWS.map(r=>`<tr><td>${r[0]}</td><td class="n"><b>${r[1]}</b></td><td>${r[2]}</td></tr>`).join('')}
 $('copy').onclick=async()=>{const t=[`${S.name||'Plan'} \u2014 Vastu check (north at ${S.north}\u00b0 on the drawing)`,...ROWS.map(r=>`- ${r.n}: ${r.w} \u2014 ${VT[r.v]}. ${r.a}`)].join('\n');
 try{await navigator.clipboard.writeText(t);$('copied').textContent='Copied.'}catch(err){$('copied').textContent='Copy was blocked by the browser.'}};
+// ---------- bill of quantities ----------
+const RATES0={fl_vit:110,fl_vit4:140,fl_ceramic:80,fl_marble:220,fl_granite:180,fl_kota:90,fl_wood:160,fl_deck:180,fl_carpet:90,fl_cement:45,fl_plain:60,
+w_brick:7500,w_aac:6200,w_rcc:14000,w_stone:6500,w_gyp:110,w_board:350,w_glass:450,plaster:35,paint:28,ceil:22,skirt:60,door:15000,mdoor:35000,win:700,slide:900,fan:3500,point:1200,platform:4500};
+const UNITS={fl:'sq ft',w_brick:'m\u00b3',w_aac:'m\u00b3',w_rcc:'m\u00b3',w_stone:'m\u00b3',w_gyp:'sq ft',w_board:'sq ft',w_glass:'sq ft',plaster:'sq ft',paint:'sq ft',ceil:'sq ft',skirt:'running ft',door:'each',mdoor:'each',win:'sq ft',slide:'sq ft',fan:'each',point:'each',platform:'running ft'};
+const rate=k=>S.rates&&S.rates[k]!=null?S.rates[k]:RATES0[k];
+function boqLevel(acc){const ceilH=S.ceil;for(const r of S.rooms){const k='fl_'+floorDef(r);acc[k]=(acc[k]||0)+carpetA(r)}
+for(const w of S.walls){const t=wtOf(w),L=wlen(w),u=t.unit,key=u==='brick'?'w_brick':u==='aac'?'w_aac':u==='rcc'?'w_rcc':u==='stone'?'w_stone':u==='gyp'?'w_gyp':u==='board'?'w_board':'w_glass';
+acc[key]=(acc[key]||0)+(['w_brick','w_aac','w_rcc','w_stone'].includes(key)?L*w.t*ceilH*.0283168:L*ceilH)}
+const doors=S.furn.filter(f=>f.k==='door'||f.k==='ddoor'),md=S.furn.filter(f=>f.k==='mdoor'),wins=S.furn.filter(f=>f.k==='window'||f.k==='vent'),sl=S.furn.filter(f=>f.k==='slide');
+const per=S.rooms.reduce((s,r)=>{const z=sizes(r).i;return s+(r.shape==='ellipse'?rPer({...r,w:z.w,h:z.h}):2*(z.w+z.h))},0),open=doors.reduce((s,f)=>s+f.w*7*2,0)+md.reduce((s,f)=>s+f.w*7,0)+wins.reduce((s,f)=>s+f.w*4,0)+sl.reduce((s,f)=>s+f.w*7,0);
+const wallA=Math.max(0,per*ceilH-open),carpet=S.rooms.reduce((s,r)=>s+carpetA(r),0);
+acc.plaster=(acc.plaster||0)+wallA;acc.paint=(acc.paint||0)+wallA;acc.ceil=(acc.ceil||0)+carpet;acc.skirt=(acc.skirt||0)+Math.max(0,per-doors.reduce((s,f)=>s+f.w*2,0)-md.reduce((s,f)=>s+f.w,0));
+acc.door=(acc.door||0)+doors.length;acc.mdoor=(acc.mdoor||0)+md.length;acc.win=(acc.win||0)+wins.reduce((s,f)=>s+f.w*4,0);acc.slide=(acc.slide||0)+sl.reduce((s,f)=>s+f.w*7,0);
+acc.fan=(acc.fan||0)+S.furn.filter(f=>f.k==='fan').length;acc.point=(acc.point||0)+S.furn.filter(f=>f.k==='light'||f.k==='switch').length;
+acc.platform=(acc.platform||0)+S.furn.filter(f=>f.k==='platform'||f.k==='lplat').reduce((s,f)=>s+(f.k==='lplat'?f.w+f.h:Math.max(f.w,f.h)),0)}
+const BL={fl:k=>'Flooring: '+(MF[k.slice(3)]||MF.vit).l+', supply and lay',w_brick:'Brick masonry in cement mortar 1:6',w_aac:'AAC block masonry with jointing mortar',w_rcc:'RCC walls (reference only: priced with the structure)',w_stone:'Stone masonry',w_gyp:'Gypsum board partition on metal frame (wall area)',w_board:'Wooden / board partition (wall area)',w_glass:'Toughened glass partition (wall area)',
+plaster:'Internal plaster 12 mm, both faces of walls',paint:'Putty, primer and two coats of emulsion on walls',ceil:'Ceiling paint, putty and emulsion',skirting:'',skirt:'Skirting, matching floor',door:'Flush door with frame and fittings',mdoor:'Main door, teak / designer, with frame and lock',win:'Windows, aluminium / uPVC with glass (4 ft high)',slide:'Sliding balcony doors, aluminium / uPVC (7 ft high)',fan:'Ceiling fan with fixing',point:'Electrical points (light and switch)',platform:'Kitchen platform with granite top'};
+let BROWS=[];
+function boq(){if(!S)return;link();const acc={},all=$('boq-all').checked,cur=S.fi;if(all){S.levels.forEach(L=>{useLevel(L);boqLevel(acc)});useLevel(S.levels[cur])}else boqLevel(acc);
+const order=[...Object.keys(acc).filter(k=>k.startsWith('fl_')).sort(),'w_brick','w_aac','w_rcc','w_stone','w_gyp','w_board','w_glass','plaster','paint','ceil','skirt','door','mdoor','win','slide','platform','fan','point'];
+const cur$=S.cur||'\u20b9',money=v=>cur$+' '+Math.round(v).toLocaleString('en-IN'),q2=(k,v)=>UNITS[k]==='each'?String(Math.round(v)):v.toFixed(UNITS[k]==='m\u00b3'?2:0);
+BROWS=order.filter(k=>acc[k]>.004).map((k,i)=>{const u=k.startsWith('fl_')?'sq ft':UNITS[k],nm=k.startsWith('fl_')?BL.fl(k):BL[k],q=acc[k],r=rate(k),amt=k==='w_rcc'?0:q*r;return{no:i+1,k,nm,q:q2(k,q),u,r,amt}});
+const sub=BROWS.reduce((s,r)=>s+r.amt,0),cont=sub*(S.cont??5)/100,gst=(sub+cont)*(S.gst??18)/100,tot=sub+cont+gst;
+$('boq').tBodies[0].innerHTML=BROWS.map(r=>`<tr><td>${r.no}</td><td>${esc(r.nm)}</td><td class="n">${r.q}</td><td>${r.u}</td><td class="n"><input type="number" min="0" step="1" data-rk="${r.k}" value="${r.r}" aria-label="Rate for ${esc(r.nm)}"></td><td class="n">${r.k==='w_rcc'?'\u2014':money(r.amt)}</td></tr>`).join('')||'<tr><td colspan="6">Draw rooms and walls to build the bill.</td></tr>';
+$('boq').tFoot.innerHTML=`<tr><td></td><td>Sub-total</td><td></td><td></td><td></td><td class="n">${money(sub)}</td></tr><tr><td></td><td>Contingency ${S.cont??5}%</td><td></td><td></td><td></td><td class="n">${money(cont)}</td></tr><tr><td></td><td>GST / tax ${S.gst??18}%</td><td></td><td></td><td></td><td class="n">${money(gst)}</td></tr><tr><td></td><td>Estimated total${all&&S.levels.length>1?` for ${S.levels.length} floors`:''}</td><td></td><td></td><td></td><td class="n">${money(tot)}</td></tr>`;
+$('btitle').textContent=tot?`Estimated cost ${money(tot)}`:'Bill of quantities and cost estimate';BROWS.total={sub,cont,gst,tot};
+$('boq-cur').value=cur$;if(document.activeElement!==$('boq-cont'))$('boq-cont').value=S.cont??5;if(document.activeElement!==$('boq-gst'))$('boq-gst').value=S.gst??18}
+$('boq').addEventListener('change',e=>{const k=e.target.dataset.rk;if(!k)return;const v=parseFloat(e.target.value);if(isNaN(v)||v<0)return;push();S.rates=S.rates||{};S.rates[k]=v;save();boq()});
+$('boq-all').onchange=$('boq-one').onchange=()=>boq();
+$('boq-cur').onchange=e=>{S.cur=e.target.value;save();boq()};
+$('boq-cont').onchange=e=>{S.cont=Math.max(0,+e.target.value||0);save();boq()};$('boq-gst').onchange=e=>{S.gst=Math.max(0,+e.target.value||0);save();boq()};
+$('boq-reset').onclick=()=>{push();S.rates={};save();boq();toast('Sample rates restored')};
+const boqText=sep=>{const q=v=>sep===','?`"${String(v).replace(/"/g,'""')}"`:String(v),t=BROWS.total||{};return[['No.','Item','Quantity','Unit','Rate','Amount'].map(q).join(sep),...BROWS.map(r=>[r.no,r.nm,r.q,r.u,r.r,Math.round(r.amt)].map(q).join(sep)),['','Sub-total','','','',Math.round(t.sub||0)].map(q).join(sep),['','Contingency '+(S.cont??5)+'%','','','',Math.round(t.cont||0)].map(q).join(sep),['','GST / tax '+(S.gst??18)+'%','','','',Math.round(t.gst||0)].map(q).join(sep),['','Estimated total ('+(S.cur||'INR')+')','','','',Math.round(t.tot||0)].map(q).join(sep)].join('\n')};
+$('boq-csv').onclick=()=>saveFile(fname('csv').replace(/\.csv$/,'-BOQ.csv'),'\ufeff'+boqText(',')).then(ok=>{if(!ok)toast('Saving works when the plan is open in claude.ai. Use Copy instead.')});
+$('boq-copy').onclick=async()=>{try{await navigator.clipboard.writeText(boqText('\t'));toast('Bill copied: paste it into Excel or Sheets')}catch(err){toast('Copy was blocked by the browser')}};
+addEventListener('claude:export',e=>{e.detail.setRows('#boq',BROWS.map(r=>({'No.':r.no,Item:r.nm,Quantity:r.q,Unit:r.u,Rate:r.r,Amount:Math.round(r.amt)})))});
 addEventListener('claude:export',e=>{e.detail.setRows('#rep',ROWS.map(r=>({'Room or item':r.n,'Where it is now':r.w,'Verdict':VT[r.v],'Advice':r.a})));e.detail.setRows('#qty',QROWS.map(r=>({Item:r[0],Quantity:r[1],'How it is worked out':r[2]})))});
 $('reft').innerHTML=REF.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
 

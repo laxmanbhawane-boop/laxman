@@ -2,10 +2,13 @@ import type { Pt, Units } from './types';
 import { parsePoint, parseRoomSize } from './points';
 import { formatLength, exact, parseLength } from './units';
 
-export type Tool = 'select' | 'room' | 'wall' | 'measure' | 'trim' | 'extend' | 'erase' | 'place';
+export type Tool = 'select' | 'room' | 'wall' | 'arc' | 'dim' | 'text' | 'line' | 'measure' | 'trim' | 'extend' | 'erase' | 'place';
 
 /** Tools that take points one after another. */
-export const CHAIN_TOOLS: Tool[] = ['room', 'wall', 'measure'];
+export const CHAIN_TOOLS: Tool[] = ['room', 'wall', 'arc', 'dim', 'text', 'line', 'measure'];
+
+/** Tools that keep going from the last point until Enter. */
+const RUNS: Tool[] = ['wall', 'arc', 'line'];
 
 export interface DraftState {
   tool: Tool;
@@ -17,6 +20,12 @@ export interface DraftState {
 export type Effect =
   | { k: 'wall'; x1: number; y1: number; x2: number; y2: number }
   | { k: 'room'; x: number; y: number; w: number; h: number }
+  | { k: 'arc'; x1: number; y1: number; x2: number; y2: number }
+  | { k: 'dim'; x1: number; y1: number; x2: number; y2: number }
+  | { k: 'line'; x1: number; y1: number; x2: number; y2: number }
+  | { k: 'text'; x: number; y: number }
+  | { k: 'join' }
+  | { k: 'check' }
   | { k: 'tool'; tool: Tool }
   | { k: 'undo' }
   | { k: 'redo' }
@@ -44,12 +53,13 @@ export function orthoPoint(from: Pt, p: Pt): Pt {
 }
 
 const COMMANDS: Record<string, Tool> = {
-  WALL: 'wall', W: 'wall', ROOM: 'room', REC: 'room', RECTANG: 'room', MEASURE: 'measure', DIST: 'measure', DI: 'measure',
+  WALL: 'wall', W: 'wall', ARC: 'arc', A: 'arc', DIM: 'dim', D: 'dim', DIMLINEAR: 'dim', TEXT: 'text', T: 'text', MTEXT: 'text',
+  PIPE: 'line', WIRE: 'line', LINE: 'line', L: 'line', ROOM: 'room', REC: 'room', RECTANG: 'room', MEASURE: 'measure', DIST: 'measure', DI: 'measure',
   TRIM: 'trim', TR: 'trim', EXTEND: 'extend', EX: 'extend', ERASE: 'erase', E: 'erase', SELECT: 'select', V: 'select',
 };
 
 export const HELP =
-  "Tools: WALL, ROOM, MEASURE, TRIM, EXTEND, ERASE, SELECT.  Edit: UNDO, REDO.  View: FIT.  Settings: ORTHO, SNAP 1in.\n" +
+  "Tools: WALL, ARC, ROOM, DIM, TEXT, PIPE, MEASURE, TRIM, EXTEND, ERASE, SELECT.  Edit: UNDO, REDO, JOIN (overlapping walls), CHECK.  View: FIT.  Settings: ORTHO, SNAP 1in.\n" +
   "While drawing: 12'6\" goes that far towards the pointer; @12'6\"<90 is polar (0 right, 90 up); @5',-3' is relative (y up); " +
   "10',20' is a plan point. For a room, type its inside size like 12'6x10'. C closes, Enter ends, Esc cancels.";
 
@@ -57,7 +67,7 @@ const fmt = (ft: number, u: Units) => formatLength(ft, u);
 
 /** Start a tool. */
 export function setTool(s: DraftState, tool: Tool): Step {
-  const prompt = CHAIN_TOOLS.includes(tool) ? 'Click a start point, or type X,Y' : tool === 'select' ? 'Ready' : 'Click a wall';
+  const prompt = tool === 'text' ? 'Click where the note goes, or type X,Y' : CHAIN_TOOLS.includes(tool) ? 'Click a start point, or type X,Y' : tool === 'select' ? 'Ready' : tool === 'erase' ? 'Click anything to delete it' : 'Click a wall';
   return { state: { ...s, tool, chain: null }, effects: [{ k: 'tool', tool }, { k: 'log', text: prompt }] };
 }
 
@@ -73,6 +83,9 @@ export function addPoint(s: DraftState, p0: Pt, units: Units, typed = false): St
   if (!CHAIN_TOOLS.includes(s.tool)) return { state: s, effects: [] };
   const p = { x: exact(p0.x), y: exact(p0.y) };
   const c = s.chain;
+  if (!c && s.tool === 'text') {
+    return { state: s, effects: [{ k: 'text', x: p.x, y: p.y }, { k: 'log', text: 'Type the note in the panel' }] };
+  }
   if (!c) {
     return {
       state: { ...s, chain: { start: p, last: p, n: 0 } },
@@ -97,11 +110,17 @@ export function addPoint(s: DraftState, p0: Pt, units: Units, typed = false): St
   if (s.tool === 'measure') {
     return { state: { ...s, chain: null }, effects: [{ k: 'log', text: `Distance ${fmt(L, units)} at ${angleOf(c.last, q)}°` }] };
   }
+  const seg = { x1: c.last.x, y1: c.last.y, x2: q.x, y2: q.y };
+  if (s.tool === 'dim') {
+    return { state: { ...s, chain: null }, effects: [{ k: 'dim', ...seg }, { k: 'log', text: `Dimension ${fmt(L, units)}` }] };
+  }
+  if (!RUNS.includes(s.tool)) return { state: s, effects: [] };
+  const what = s.tool === 'arc' ? 'Curved wall' : s.tool === 'line' ? 'Run' : 'Wall';
   return {
     state: { ...s, chain: { ...c, last: q, n: c.n + 1 } },
     effects: [
-      { k: 'wall', x1: c.last.x, y1: c.last.y, x2: q.x, y2: q.y },
-      { k: 'log', text: `Wall ${fmt(L, units)} at ${angleOf(c.last, q)}°` },
+      { k: s.tool === 'arc' ? 'arc' : s.tool === 'line' ? 'line' : 'wall', ...seg },
+      { k: 'log', text: `${what} ${fmt(L, units)} at ${angleOf(c.last, q)}°` },
     ],
   };
 }
@@ -122,6 +141,8 @@ export function typeText(s: DraftState, raw: string, cursor: Pt | null, units: U
   if (U === 'REDO') return out({ state: s, effects: [{ k: 'redo' }] });
   if (U === 'Z' || U === 'ZOOM' || U === 'FIT' || U === 'ZE') return out({ state: s, effects: [{ k: 'fit' }] });
   if (U === 'ORTHO') return out({ state: { ...s, ortho: !s.ortho }, effects: [{ k: 'log', text: `Ortho ${s.ortho ? 'off' : 'on'}` }] });
+  if (U === 'JOIN' || U === 'OVERKILL') return out({ state: s, effects: [{ k: 'join' }] });
+  if (U === 'CHECK' || U === 'AUDIT') return out({ state: s, effects: [{ k: 'check' }] });
   if (U === 'HELP' || U === '?') return out({ state: s, effects: [{ k: 'log', text: HELP }] });
   if (U.startsWith('SNAP')) {
     const v = text.slice(4).trim();
@@ -132,7 +153,7 @@ export function typeText(s: DraftState, raw: string, cursor: Pt | null, units: U
   }
   if (U === 'C' || U === 'CLOSE') {
     const c = s.chain;
-    if (!c || c.n < 2 || s.tool !== 'wall') return out({ state: s, effects: [{ k: 'log', text: 'Close needs at least two walls' }] });
+    if (!c || c.n < 2 || !RUNS.includes(s.tool)) return out({ state: s, effects: [{ k: 'log', text: 'Close needs at least two pieces' }] });
     const st = addPoint(s, c.start, units, true);
     const end = endChain(st.state);
     return out({ state: end.state, effects: [...st.effects, ...end.effects] });

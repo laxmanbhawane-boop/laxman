@@ -1,4 +1,5 @@
 import type { Floor, Pt } from './types';
+import { arcOf, wallMid } from './arcs';
 
 export type SnapKind = 'End' | 'Corner' | 'Middle' | 'Face' | 'Edge' | 'On wall';
 export interface Snap extends Pt {
@@ -24,7 +25,8 @@ export function snapPoint(p: Pt, floor: Pick<Floor, 'rooms' | 'walls'>, tol: num
     if (w.id === skipWall) continue;
     point(w.x1, w.y1, 'End', tol * 0.25);
     point(w.x2, w.y2, 'End', tol * 0.25);
-    point((w.x1 + w.x2) / 2, (w.y1 + w.y2) / 2, 'Middle');
+    const m = wallMid(w);
+    point(m.x, m.y, 'Middle');
   }
   for (const r of floor.rooms) {
     for (const [x, y] of [[r.x, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h], [r.x + r.w, r.y + r.h]] as const) point(x, y, 'Corner', tol * 0.25);
@@ -50,6 +52,23 @@ export function snapPoint(p: Pt, floor: Pick<Floor, 'rooms' | 'walls'>, tol: num
   };
   for (const w of floor.walls) {
     if (w.id === skipWall) continue;
+    const a = arcOf(w);
+    if (a) {
+      // Nearest point on the arc's centre line, if it lies within the sweep.
+      const ang = Math.atan2(p.y - a.cy, p.x - a.cx);
+      let u = ((ang - a.a1) * a.dir) % (2 * Math.PI);
+      if (u < 0) u += 2 * Math.PI;
+      if (u <= a.sweep) {
+        const x = a.cx + a.r * Math.cos(ang);
+        const y = a.cy + a.r * Math.sin(ang);
+        const d = Math.hypot(x - p.x, y - p.y);
+        if (d <= lineTol && d < bd) {
+          bd = d;
+          best = { x, y, kind: 'On wall' };
+        }
+      }
+      continue;
+    }
     const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1) || 1;
     const nx = (-(w.y2 - w.y1) / L) * (w.t / 2);
     const ny = ((w.x2 - w.x1) / L) * (w.t / 2);

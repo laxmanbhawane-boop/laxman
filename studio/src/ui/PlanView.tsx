@@ -1,8 +1,8 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import {
-  formatLength, judgeItem, judgeMarker, roomSizes, ROOM_RULES, wallCorners, type Floor, type Pt, type Sel, type Snap, type Units,
+  arcOf, formatLength, judgeItem, judgeMarker, roomSizes, ROOM_RULES, wallCorners, wallOutline, type Dim, type Floor, type Pt, type Sel, type Snap, type Units,
 } from '../geometry';
-import { FURNITURE, MARKERS, safeColour, symbolMarkup, WALL_TYPES } from '../library';
+import { FURNITURE, LINE_STYLES, MARKERS, safeColour, symbolMarkup, WALL_TYPES } from '../library';
 
 export type SizeMode = 'inside' | 'centre' | 'outside';
 
@@ -57,7 +57,15 @@ function bounds(f: Floor): { x0: number; y0: number; x1: number; y1: number } | 
     x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
   };
   for (const r of f.rooms) { add(r.x, r.y); add(r.x + r.w, r.y + r.h); }
-  for (const w of f.walls) for (const [x, y] of wallCorners(w)) add(x, y);
+  for (const w of f.walls) {
+    const a = arcOf(w);
+    if (a) {
+      add(a.mid.x - w.t, a.mid.y - w.t); add(a.mid.x + w.t, a.mid.y + w.t);
+      add(w.x1, w.y1); add(w.x2, w.y2);
+    } else for (const [x, y] of wallCorners(w)) add(x, y);
+  }
+  for (const l of f.lines) { add(l.x1, l.y1); add(l.x2, l.y2); }
+  for (const n of f.notes) add(n.x, n.y);
   for (const i of f.items) { add(i.x - i.w / 2, i.y - i.d / 2); add(i.x + i.w / 2, i.y + i.d / 2); }
   return x0 === Infinity ? null : { x0, y0, x1, y1 };
 }
@@ -211,14 +219,26 @@ export const PlanView = forwardRef<PlanViewHandle, Props>(function PlanView(prop
       ))}
 
       {floor.walls.map((w) => (
-        <polygon
+        <path
           key={w.id}
           data-hit={`wall:${w.id}`}
-          points={wallCorners(w).map((p) => p.join(',')).join(' ')}
+          d={wallOutline(w)}
           className={`wall${sel('wall', w.id) ? ' sel' : ''}${preview.wallId === w.id ? ' target' : ''}${w.type && WALL_TYPES[w.type]?.cut === 'structural' ? ' rcc' : ''}`}
           strokeWidth={2 * px}
         />
       ))}
+
+      {floor.lines.map((l) => {
+        const S = LINE_STYLES[l.kind];
+        return (
+          <g key={l.id} data-hit={`line:${l.id}`} className="run">
+            <line x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke="transparent" strokeWidth={10 * px} />
+            <line x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke={S.colour} strokeWidth={(sel('line', l.id) ? S.width + 2 : S.width) * px}
+              strokeDasharray={S.dash ? S.dash.split(' ').map((n) => Number(n) * px).join(' ') : undefined} strokeLinecap="round" />
+            <text x={(l.x1 + l.x2) / 2} y={(l.y1 + l.y2) / 2 - 4 * px} fontSize={fs(10)} textAnchor="middle" fill={S.colour} fontWeight={700} pointerEvents="none">{S.tag}</text>
+          </g>
+        );
+      })}
 
       {floor.items.map((it) => {
         const F = FURNITURE[it.kind];
@@ -260,6 +280,14 @@ export const PlanView = forwardRef<PlanViewHandle, Props>(function PlanView(prop
         );
       })}
 
+      {floor.dims.map((d) => <DimLine key={d.id} d={d} px={px} units={units} selected={sel('dim', d.id)} />)}
+
+      {floor.notes.map((n) => (
+        <text key={n.id} data-hit={`note:${n.id}`} x={n.x} y={n.y} fontSize={n.size} className={sel('note', n.id) ? 'note sel' : 'note'}>
+          {n.text.split('\n').map((t, i) => <tspan key={i} x={n.x} dy={i ? n.size * 1.25 : 0}>{t}</tspan>)}
+        </text>
+      ))}
+
       {preview.rect && (
         <g pointerEvents="none">
           <rect x={preview.rect.x} y={preview.rect.y} width={preview.rect.w} height={preview.rect.h} className="ghost" strokeWidth={2 * px} strokeDasharray={`${6 * px} ${4 * px}`} />
@@ -298,3 +326,35 @@ export const PlanView = forwardRef<PlanViewHandle, Props>(function PlanView(prop
     </svg>
   );
 });
+
+/** A dimension: extension lines, the dimension line with ticks, and the length. */
+function DimLine({ d, px, units, selected }: { d: Dim; px: number; units: Units; selected: boolean }) {
+  const L = Math.hypot(d.x2 - d.x1, d.y2 - d.y1);
+  if (L < 1e-6) return null;
+  const ux = (d.x2 - d.x1) / L;
+  const uy = (d.y2 - d.y1) / L;
+  // Left of the direction 1 -> 2 on screen.
+  const nx = uy;
+  const ny = -ux;
+  const a = { x: d.x1 + nx * d.off, y: d.y1 + ny * d.off };
+  const b = { x: d.x2 + nx * d.off, y: d.y2 + ny * d.off };
+  const over = Math.sign(d.off || 1) * 4 * px;
+  const tick = 5 * px;
+  let ang = (Math.atan2(uy, ux) * 180) / Math.PI;
+  if (ang > 90 || ang <= -90) ang += 180;
+  const mx = (a.x + b.x) / 2 + nx * Math.sign(d.off || 1) * 5 * px;
+  const my = (a.y + b.y) / 2 + ny * Math.sign(d.off || 1) * 5 * px;
+  return (
+    <g data-hit={`dim:${d.id}`} className={selected ? 'dim sel' : 'dim'} strokeWidth={px}>
+      <line x1={d.x1 + nx * 2 * px * Math.sign(d.off || 1)} y1={d.y1 + ny * 2 * px * Math.sign(d.off || 1)} x2={a.x + nx * over} y2={a.y + ny * over} />
+      <line x1={d.x2 + nx * 2 * px * Math.sign(d.off || 1)} y1={d.y2 + ny * 2 * px * Math.sign(d.off || 1)} x2={b.x + nx * over} y2={b.y + ny * over} />
+      <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+      <line x1={a.x - (ux + nx) * tick} y1={a.y - (uy + ny) * tick} x2={a.x + (ux + nx) * tick} y2={a.y + (uy + ny) * tick} strokeWidth={1.6 * px} />
+      <line x1={b.x - (ux + nx) * tick} y1={b.y - (uy + ny) * tick} x2={b.x + (ux + nx) * tick} y2={b.y + (uy + ny) * tick} strokeWidth={1.6 * px} />
+      <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="transparent" strokeWidth={10 * px} />
+      <text x={mx} y={my} fontSize={12 * px} textAnchor="middle" dominantBaseline="middle" transform={`rotate(${ang} ${mx} ${my})`} stroke="none">
+        {formatLength(L, units)}
+      </text>
+    </g>
+  );
+}

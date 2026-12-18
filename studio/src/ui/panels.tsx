@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import {
-  checkPlan, formatArea, formatLength, judgeItem, judgeMarker, judgeRoom, parseRoomSize, ROOM_RULES, roomSizes, ZONE_NAME,
+  centreLength, checkPlan, LINE_KINDS, overlappingWalls, type Dim, type Line, type LineKind, type Note, formatArea, formatLength, judgeItem, judgeMarker, judgeRoom, parseRoomSize, ROOM_RULES, roomSizes, ZONE_NAME,
   type Floor, type Item, type Marker, type PlanDoc, type Room, type RoomType, type Sel, type Units, type Wall,
 } from '../geometry';
-import { FURNITURE, MARKERS, safeColour, WALL_TYPES } from '../library';
+import { FURNITURE, LINE_STYLES, MARKERS, safeColour, WALL_TYPES } from '../library';
 import { LengthInput, SizeInput } from './inputs';
 
 const TYPES = Object.keys(ROOM_RULES) as RoomType[];
@@ -63,9 +63,17 @@ export function WallPanel({ wall, units, onChange, onLength, onDelete }: { wall:
         </select>
       </label>
       <div className="pair">
-        <LengthInput label="Length (centre line)" value={Math.hypot(wall.x2 - wall.x1, wall.y2 - wall.y1)} units={units} min={0.05} onChange={onLength} />
+        <LengthInput label={wall.bulge ? 'Length, end to end' : 'Length (centre line)'} value={Math.hypot(wall.x2 - wall.x1, wall.y2 - wall.y1)} units={units} min={0.05} onChange={onLength} />
         <LengthInput label="Thickness" value={wall.t} units={units} min={1 / 48} onChange={(t) => onChange({ t })} />
       </div>
+      <div className="pair">
+        <LengthInput label="Curve depth (0 = straight)" value={wall.bulge ?? 0} units={units} onChange={(b) => onChange({ bulge: Math.abs(b) < 0.02 ? undefined : b })} />
+        <div className="field">
+          <span>&nbsp;</span>
+          <button type="button" className="ghost" onClick={() => onChange({ bulge: wall.bulge ? -wall.bulge : Math.hypot(wall.x2 - wall.x1, wall.y2 - wall.y1) * 0.25 })}>{wall.bulge ? 'Bow the other way' : 'Make it curved'}</button>
+        </div>
+      </div>
+      {wall.bulge ? <p className="muted small">Along the curve: {formatLength(centreLength(wall), units)}</p> : null}
       {T && cut && (
         <p className="advice"><span className={`tag ${cut[0]}`}>{cut[1]}</span> {T.advice}</p>
       )}
@@ -102,6 +110,45 @@ export function ItemPanel({ item, floor, north, units, onChange, onDelete, onCop
         <button type="button" className="ghost" onClick={onCopy}>Copy</button>
         <button type="button" className="danger" onClick={onDelete}>Delete</button>
       </div>
+    </section>
+  );
+}
+
+export function DimPanel({ dim, units, onChange, onDelete }: { dim: Dim; units: Units; onChange: (p: Partial<Dim>) => void; onDelete: () => void }) {
+  return (
+    <section aria-label="Selected dimension">
+      <h2>Dimension</h2>
+      <p className="big">{formatLength(Math.hypot(dim.x2 - dim.x1, dim.y2 - dim.y1), units)}</p>
+      <LengthInput label="Distance from the measured points (minus for the other side)" value={dim.off} units={units} onChange={(off) => onChange({ off })} />
+      <button type="button" className="danger" onClick={onDelete}>Delete dimension</button>
+    </section>
+  );
+}
+
+export function NotePanel({ note, units, onChange, onDelete }: { note: Note; units: Units; onChange: (p: Partial<Note>) => void; onDelete: () => void }) {
+  return (
+    <section aria-label="Selected note">
+      <h2>Note</h2>
+      <label className="field"><span>Text</span><textarea rows={3} value={note.text} onChange={(e) => onChange({ text: e.target.value.slice(0, 500) || ' ' })} autoFocus /></label>
+      <LengthInput label="Letter height" value={note.size} units={units} min={0.2} onChange={(size) => onChange({ size: Math.min(10, size) })} />
+      <p className="muted small">Drag the note to move it.</p>
+      <button type="button" className="danger" onClick={onDelete}>Delete note</button>
+    </section>
+  );
+}
+
+export function LinePanel({ line, units, onChange, onDelete }: { line: Line; units: Units; onChange: (p: Partial<Line>) => void; onDelete: () => void }) {
+  return (
+    <section aria-label="Selected service run">
+      <h2>{LINE_STYLES[line.kind].label}</h2>
+      <label className="field">
+        <span>Kind</span>
+        <select value={line.kind} onChange={(e) => onChange({ kind: e.target.value as LineKind })}>
+          {LINE_KINDS.map((k) => <option key={k} value={k}>{LINE_STYLES[k].label}</option>)}
+        </select>
+      </label>
+      <p className="muted">Length {formatLength(Math.hypot(line.x2 - line.x1, line.y2 - line.y1), units)}</p>
+      <button type="button" className="danger" onClick={onDelete}>Delete run</button>
     </section>
   );
 }
@@ -275,13 +322,30 @@ export function VastuPanel({ floor, north, onSelect }: { floor: Floor; north: nu
   );
 }
 
-export function CheckPanel({ floor }: { floor: Floor }) {
+export function CheckPanel({ floor, onSelect, onJoin }: { floor: Floor; onSelect: (s: Sel) => void; onJoin: () => void }) {
   const issues = checkPlan(floor);
+  const joinable = overlappingWalls(floor.walls).filter((o) => o.sameLine).length;
+  const kindOf = (id: string): Sel['t'] | null =>
+    floor.walls.some((w) => w.id === id) ? 'wall' : floor.rooms.some((r) => r.id === id) ? 'room' : null;
   return (
     <section>
       <h2>Drawing check</h2>
+      {joinable > 0 && (
+        <p className="banner small">
+          {joinable} pair{joinable > 1 ? 's' : ''} of walls lie on top of each other. <button type="button" onClick={onJoin}>Join overlapping walls</button>
+        </p>
+      )}
       {issues.length ? (
-        <ul className="issues">{issues.map((i, k) => <li key={k}>{i.message}</li>)}</ul>
+        <ul className="issues">
+          {issues.map((i, k) => {
+            const t = kindOf(i.ids[0] ?? '');
+            return (
+              <li key={k}>
+                {t ? <button type="button" className="linkish" onClick={() => onSelect({ t, id: i.ids[0]! })}>{i.message}</button> : i.message}
+              </li>
+            );
+          })}
+        </ul>
       ) : (
         <p className="clean">All clean: every room edge meets a wall face, and no wall cuts into a room.</p>
       )}

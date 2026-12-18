@@ -1,5 +1,6 @@
 import type { Floor, Room, Wall } from './types';
 import { exact } from './units';
+import { arcOf } from './arcs';
 
 /** Rooms closer than this (in feet) are open to each other: no wall between them. */
 export const OPEN_GAP = 0.01;
@@ -112,7 +113,7 @@ export function wallsFromRooms(rooms: Room[], outerT: number, newId: () => strin
       }
     }
   }
-  return mergePieces(pieces).map((p) => {
+  return trimInside(mergePieces(pieces)).map((p) => {
     const type = wallTypeFor(p.t);
     return {
       id: newId(),
@@ -133,6 +134,28 @@ export function wallTypeFor(t: number): string | undefined {
   if (Math.abs(t - 0.375) < 1e-6) return 'brick45';
   if (Math.abs(t - 0.5) < 1e-6) return 'aac6';
   return undefined;
+}
+
+/**
+ * Where two parallel pieces overlap and the thinner one's band lies inside the
+ * thicker one, shorten the thinner one so the shared corner is filled once.
+ * This happens at steps in the outline, where an outer wall and a partition
+ * both run over the same corner.
+ */
+function trimInside(pieces: Piece[]): Piece[] {
+  const out = pieces.map((p) => ({ ...p }));
+  for (const thin of out) {
+    for (const thick of out) {
+      if (thin === thick || thin.hz !== thick.hz || thin.t > thick.t || thin.b - thin.a < EPS) continue;
+      if (thin.t === thick.t && Math.abs(thin.line - thick.line) < EPS) continue; // same wall line: merged already
+      const inside = Math.abs(thin.line - thick.line) + thin.t / 2 <= thick.t / 2 + EPS;
+      if (!inside || thick.b <= thin.a + EPS || thick.a >= thin.b - EPS) continue;
+      if (thick.a <= thin.a + EPS && thick.b >= thin.b - EPS) thin.b = thin.a; // wholly inside: drop
+      else if (thick.a <= thin.a + EPS) thin.a = thick.b;
+      else if (thick.b >= thin.b - EPS) thin.b = thick.a;
+    }
+  }
+  return out.filter((p) => p.b - p.a > EPS);
 }
 
 /** Join pieces on the same line with the same thickness that overlap or touch. */
@@ -180,6 +203,7 @@ export function sideThickness(r: Room, side: Side, walls: Wall[]): number {
   const g = sideGeom(r, side);
   let t = 0;
   for (const w of walls) {
+    if (arcOf(w)) continue;
     const hz = Math.abs(w.y1 - w.y2) < EPS;
     const vt = Math.abs(w.x1 - w.x2) < EPS;
     if (g.hz ? !hz : !vt) continue;
@@ -213,7 +237,7 @@ export function roomSizes(r: Room, walls: Wall[]): RoomSizes {
 export const carpetArea = (r: Room): number => r.w * r.h;
 
 export interface PlanIssue {
-  kind: 'intrusion' | 'open-edge' | 'room-overlap';
+  kind: 'intrusion' | 'open-edge' | 'room-overlap' | 'wall-overlap';
   message: string;
   ids: string[];
 }
@@ -226,6 +250,7 @@ export function checkPlan(plan: Pick<Floor, 'rooms' | 'walls'>): PlanIssue[] {
   const issues: PlanIssue[] = [];
   const { rooms, walls } = plan;
   for (const w of walls) {
+    if (arcOf(w)) continue;
     const xs = [w.x1, w.x2];
     const ys = [w.y1, w.y2];
     const hz = Math.abs(w.y1 - w.y2) < EPS;
@@ -238,6 +263,15 @@ export function checkPlan(plan: Pick<Floor, 'rooms' | 'walls'>): PlanIssue[] {
       const oy = Math.min(box.y1, r.y + r.h) - Math.max(box.y0, r.y);
       if (ox > 1e-4 && oy > 1e-4) issues.push({ kind: 'intrusion', message: `A wall cuts ${(Math.min(ox, oy) * 12).toFixed(2)} in into ${r.label}`, ids: [w.id, r.id] });
     }
+  }
+  for (const o of overlappingWalls(walls)) {
+    issues.push({
+      kind: 'wall-overlap',
+      message: o.sameLine
+        ? `Two walls lie on top of each other for ${(o.overlap * 12).toFixed(1)} in (Join overlapping walls fixes this)`
+        : `Two walls overlap side by side for ${(o.overlap * 12).toFixed(1)} in: delete or move one`,
+      ids: [o.a.id, o.b.id],
+    });
   }
   for (let i = 0; i < rooms.length; i++) {
     for (let j = i + 1; j < rooms.length; j++) {
@@ -263,6 +297,7 @@ function uncovered(r: Room, side: Side, rooms: Room[], walls: Wall[]): number {
   const g = sideGeom(r, side);
   const cover: [number, number][] = [];
   for (const w of walls) {
+    if (arcOf(w)) continue;
     const hz = Math.abs(w.y1 - w.y2) < EPS;
     if (g.hz !== hz) continue;
     const line = g.hz ? w.y1 : w.x1;
@@ -285,4 +320,85 @@ function uncovered(r: Room, side: Side, rooms: Room[], walls: Wall[]): number {
   }
   if (at < g.a1) missing += g.a1 - at;
   return Math.max(0, missing);
+}
+
+interface Overlap {
+  a: Wall;
+  b: Wall;
+  /** Length, in feet, over which the two run side by side. */
+  overlap: number;
+  /** Both centre lines are the same line, so the two can be joined into one wall. */
+  sameLine: boolean;
+}
+
+/**
+ * Pairs of straight, parallel walls whose bodies overlap: walls drawn twice, or
+ * a hand-drawn wall laid over a room wall. Walls that only meet end to end, or
+ * cross at an angle, are fine and not listed.
+ */
+export function overlappingWalls(walls: Wall[]): Overlap[] {
+  const out: Overlap[] = [];
+  const straight = walls.filter((w) => !arcOf(w) && Math.hypot(w.x2 - w.x1, w.y2 - w.y1) > 1e-6);
+  for (let i = 0; i < straight.length; i++) {
+    const a = straight[i] as Wall;
+    const L = Math.hypot(a.x2 - a.x1, a.y2 - a.y1);
+    const ux = (a.x2 - a.x1) / L;
+    const uy = (a.y2 - a.y1) / L;
+    for (let j = i + 1; j < straight.length; j++) {
+      const b = straight[j] as Wall;
+      const Lb = Math.hypot(b.x2 - b.x1, b.y2 - b.y1);
+      const cross = Math.abs(ux * (b.y2 - b.y1) - uy * (b.x2 - b.x1)) / Lb;
+      if (cross > 1e-4) continue; // not parallel
+      const dist = Math.abs(-uy * (b.x1 - a.x1) + ux * (b.y1 - a.y1));
+      if (dist >= (a.t + b.t) / 2 - 1e-4) continue; // side by side but not touching
+      const s1 = ux * (b.x1 - a.x1) + uy * (b.y1 - a.y1);
+      const s2 = ux * (b.x2 - a.x1) + uy * (b.y2 - a.y1);
+      const overlap = Math.min(L, Math.max(s1, s2)) - Math.max(0, Math.min(s1, s2));
+      if (overlap > 0.01) out.push({ a, b, overlap, sameLine: dist < 1e-4 });
+    }
+  }
+  return out;
+}
+
+/**
+ * Join walls that lie on the same centre line and overlap or touch into single
+ * walls (the thicker thickness wins). Returns the new list and how many walls
+ * were removed. Walls overlapping side by side are left for the user to decide.
+ */
+export function joinOverlapping(walls: Wall[]): { walls: Wall[]; removed: number } {
+  let list = [...walls];
+  let removed = 0;
+  for (;;) {
+    const pair = overlappingWalls(list).find((o) => o.sameLine);
+    if (!pair) break;
+    const { a, b } = pair;
+    const L = Math.hypot(a.x2 - a.x1, a.y2 - a.y1);
+    const ux = (a.x2 - a.x1) / L;
+    const uy = (a.y2 - a.y1) / L;
+    const sb = [ux * (b.x1 - a.x1) + uy * (b.y1 - a.y1), ux * (b.x2 - a.x1) + uy * (b.y2 - a.y1)];
+    // One wholly inside the other and no thicker: just drop it, so the outer
+    // wall (and whether it was built from the rooms) stays as it was.
+    const bInA = Math.min(...sb) >= -EPS && Math.max(...sb) <= L + EPS && b.t <= a.t + EPS;
+    const aInB = Math.min(...sb) <= EPS && Math.max(...sb) >= L - EPS && a.t <= b.t + EPS;
+    if (bInA || aInB) {
+      const drop = bInA ? b : a;
+      list = list.filter((w) => w !== drop);
+      removed++;
+      continue;
+    }
+    const s = [0, L, ...sb];
+    const lo = Math.min(...s);
+    const hi = Math.max(...s);
+    const thick = b.t > a.t ? b : a;
+    const joined: Wall = {
+      ...a,
+      x1: exact(a.x1 + ux * lo), y1: exact(a.y1 + uy * lo), x2: exact(a.x1 + ux * hi), y2: exact(a.y1 + uy * hi),
+      t: thick.t,
+      ...(thick.type ? { type: thick.type } : {}),
+    };
+    if (!(a.fromRoom && b.fromRoom)) delete joined.fromRoom;
+    list = list.filter((w) => w !== b).map((w) => (w === a ? joined : w));
+    removed++;
+  }
+  return { walls: list, removed };
 }

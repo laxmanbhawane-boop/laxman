@@ -1,5 +1,6 @@
 import type { Pt, Wall } from './types';
 import { exact } from './units';
+import { arcOf } from './arcs';
 
 const EPS = 1e-6;
 
@@ -44,12 +45,13 @@ export type EditResult = { ok: true; walls: Wall[]; message: string } | { ok: fa
 export function trimWall(walls: Wall[], id: string, pick: Pt, newId: () => string): EditResult {
   const o = walls.find((w) => w.id === id);
   if (!o) return { ok: false, message: 'No such wall' };
+  if (arcOf(o)) return { ok: false, message: 'Curved walls are not trimmed: use Erase, or set the curve to 0 first' };
   const L = Math.hypot(o.x2 - o.x1, o.y2 - o.y1) || 1;
   const tc = Math.max(0, Math.min(1, along(o, pick)));
   let lo: number | null = null;
   let hi: number | null = null;
   for (const b of walls) {
-    if (b === o) continue;
+    if (b === o || arcOf(b)) continue;
     const x = crossing(o, b);
     if (!x) continue;
     const [t, s] = x;
@@ -76,10 +78,11 @@ export function trimWall(walls: Wall[], id: string, pick: Pt, newId: () => strin
 export function extendWall(walls: Wall[], id: string, pick: Pt): EditResult {
   const o = walls.find((w) => w.id === id);
   if (!o) return { ok: false, message: 'No such wall' };
+  if (arcOf(o)) return { ok: false, message: 'Curved walls cannot be extended' };
   const end = along(o, pick) >= 0.5 ? 1 : 0;
   let best: number | null = null;
   for (const b of walls) {
-    if (b === o) continue;
+    if (b === o || arcOf(b)) continue;
     const x = crossing(o, b);
     if (!x) continue;
     const [t, s] = x;

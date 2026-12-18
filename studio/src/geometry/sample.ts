@@ -41,5 +41,10 @@ export function samplePlan(): PlanDoc {
 
 /** A floor with walls built round its rooms, and walls that follow the rooms. */
 export function newFloor(id: string, name: string, rooms: Room[], wallT: number): Floor {
-  return { id, name, height: 10, rooms, walls: wallsFromRooms(rooms, wallT, idMaker('w')), items: [], marks: [], autoWalls: true };
+  return { ...emptyFloor(id, name), rooms, walls: wallsFromRooms(rooms, wallT, idMaker('w')) };
+}
+
+/** A floor with nothing on it yet. */
+export function emptyFloor(id: string, name: string, height = 10): Floor {
+  return { id, name, height, rooms: [], walls: [], items: [], marks: [], dims: [], notes: [], lines: [], autoWalls: true };
 }

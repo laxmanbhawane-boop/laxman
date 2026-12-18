@@ -2,6 +2,7 @@ import { FURNITURE, MARKERS } from '../library/catalogue';
 import type { Floor, Item, Marker, Pt, Room, Wall, Zone } from './types';
 import { DIRS, planBox, ZONE_NAME, zoneOf, type Box, type Verdict } from './vastu';
 import { exact } from './units';
+import { arcOf } from './arcs';
 
 const inRoom = (r: Room, p: Pt) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 
@@ -95,6 +96,7 @@ export const isOpening = (kind: string): boolean => ['door', 'ddoor', 'window', 
 export function hostOpening(it: Item, walls: Wall[], tol = 1.5): { item: Item; host: Wall | null } {
   let best: { w: Wall; t: number; dist: number; L: number } | null = null;
   for (const w of walls) {
+    if (arcOf(w)) continue;
     const dx = w.x2 - w.x1;
     const dy = w.y2 - w.y1;
     const L = Math.hypot(dx, dy);

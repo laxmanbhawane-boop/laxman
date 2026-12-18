@@ -49,7 +49,8 @@ describe('importing from the first prototype', () => {
     ],
     walls: [], furn: [{ k: 'sofa3', x: 15, y: 9, w: 7, h: 3, rot: 0, label: 'Sofa 3-seater' }, { k: 'zz', x: 0, y: 0, w: 1, h: 1 }],
     marks: [{ id: 'x', k: 'clock', x: 20, y: 0 }],
-    dims: [{}],
+    dims: [{ x1: 0, y1: 0, x2: 10, y2: 0, off: 2 }], texts: [{ x: 1, y: 1, t: 'Shoe rack outside', s: 0.8 }],
+    lines: [{ x1: 0, y1: 0, x2: 5, y2: 0, kind: 'water' }],
   };
   it('brings in rooms with their inside sizes, furniture and markers, and builds walls round the rooms', () => {
     const { plan, notes } = importPrototype(proto);
@@ -60,9 +61,12 @@ describe('importing from the first prototype', () => {
     expect(roomSizes(f.rooms[0]!, f.walls).walls.e).toBe(0.375);
     expect(f.items).toEqual([{ id: 'i1', kind: 'sofa3', x: 15, y: 9, w: 7, d: 3, rot: 0 }]);
     expect(f.marks).toEqual([{ id: 'm1', kind: 'clock', x: 20, y: 0 }]);
-    expect(notes.join(' | ')).toMatch(/1 curved or round room was left out.*1 furniture items of an unknown kind.*1 dimensions not brought in.*Walls were built round the rooms/);
+    expect(notes.join(' | ')).toMatch(/1 curved or round room was left out.*1 furniture items of an unknown kind.*Walls were built round the rooms/);
+    expect(f.dims).toEqual([{ id: 'd1', x1: 0, y1: 0, x2: 10, y2: 0, off: 2 }]);
+    expect(f.notes).toEqual([{ id: 'n1', x: 1, y: 1, text: 'Shoe rack outside', size: 0.8 }]);
+    expect(f.lines).toEqual([{ id: 'l1', kind: 'water', x1: 0, y1: 0, x2: 5, y2: 0 }]);
   });
-  it('keeps the prototype\'s own straight walls, with their end extensions made exact', () => {
+  it('keeps the prototype\'s own walls: straight ends made exact, curved walls as they are', () => {
     const { plan, notes } = importPrototype({
       ...proto,
       walls: [
@@ -76,8 +80,9 @@ describe('importing from the first prototype', () => {
     expect(f.walls).toEqual([
       { id: 'w1', x1: -0.375, y1: -0.375, x2: 10.375, y2: -0.375, t: 0.75, type: 'brick9' },
       { id: 'w2', x1: 0, y1: 20, x2: 5.1875, y2: 20, t: 0.375 },
+      { id: 'w3', x1: 0, y1: 30, x2: 5, y2: 30, t: 0.375, bulge: 1 },
     ]);
-    expect(notes.join(' | ')).toMatch(/1 curved wall was left out/);
+    expect(notes.join(' | ')).toMatch(/1 curved wall brought in/);
   });
   it('asks for a re-save when rooms still use the old centre-line sizes', () => {
     expect(() => importPrototype({ ...proto, inner: undefined })).toThrow(/inside sizes/);

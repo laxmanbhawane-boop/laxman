@@ -3,7 +3,7 @@ import { wallsFromRooms, wallTypeFor } from './walls';
 import { hostOpening, isOpening } from './items';
 import { exact } from './units';
 
-export type Sel = { t: 'room' | 'wall' | 'item' | 'mark'; id: string };
+export type Sel = { t: 'room' | 'wall' | 'item' | 'mark' | 'dim' | 'note' | 'line'; id: string };
 
 /** The next free id with this prefix, like w12 after w11. */
 export function nextId(prefix: string, taken: { id: string }[]): string {
@@ -54,15 +54,20 @@ export function withWalls(f: Floor, walls: Wall[]): { floor: Floor; detached: bo
   for (const w of f.walls) if (w.fromRoom && !after.has(w.id)) touched = true;
   for (const w of walls) {
     const o = before.get(w.id);
-    if (w.fromRoom && (!o || o.x1 !== w.x1 || o.y1 !== w.y1 || o.x2 !== w.x2 || o.y2 !== w.y2 || o.t !== w.t || o.type !== w.type)) touched = true;
+    if (w.fromRoom && (!o || o.x1 !== w.x1 || o.y1 !== w.y1 || o.x2 !== w.x2 || o.y2 !== w.y2 || o.t !== w.t || o.type !== w.type || o.bulge !== w.bulge)) touched = true;
   }
   const detached = touched && f.autoWalls;
   return { floor: { ...f, walls, autoWalls: f.autoWalls && !touched, items: reseat(f.items, walls) }, detached };
 }
 
-/** A new wall drawn by hand. */
-export function addWall(f: Floor, seg: { x1: number; y1: number; x2: number; y2: number }, t: number, type?: string): Floor {
-  const w: Wall = { id: nextId('w', f.walls), x1: exact(seg.x1), y1: exact(seg.y1), x2: exact(seg.x2), y2: exact(seg.y2), t, ...((type ?? wallTypeFor(t)) ? { type: type ?? wallTypeFor(t) } : {}) };
+/** A new wall drawn by hand. `bulge` makes it curved (see Wall.bulge). */
+export function addWall(f: Floor, seg: { x1: number; y1: number; x2: number; y2: number }, t: number, type?: string, bulge = 0): Floor {
+  const ty = type ?? wallTypeFor(t);
+  const w: Wall = {
+    id: nextId('w', f.walls), x1: exact(seg.x1), y1: exact(seg.y1), x2: exact(seg.x2), y2: exact(seg.y2), t,
+    ...(ty ? { type: ty } : {}),
+    ...(Math.abs(bulge) >= 0.02 ? { bulge: exact(bulge) } : {}),
+  };
   return { ...f, walls: [...f.walls, w] };
 }
 
@@ -77,6 +82,12 @@ export function removeSel(f: Floor, sel: Sel, wallT: number): { floor: Floor; de
       return { floor: { ...f, items: f.items.filter((i) => i.id !== sel.id) }, detached: false };
     case 'mark':
       return { floor: { ...f, marks: f.marks.filter((m) => m.id !== sel.id) }, detached: false };
+    case 'dim':
+      return { floor: { ...f, dims: f.dims.filter((d) => d.id !== sel.id) }, detached: false };
+    case 'note':
+      return { floor: { ...f, notes: f.notes.filter((n) => n.id !== sel.id) }, detached: false };
+    case 'line':
+      return { floor: { ...f, lines: f.lines.filter((l) => l.id !== sel.id) }, detached: false };
   }
 }
 

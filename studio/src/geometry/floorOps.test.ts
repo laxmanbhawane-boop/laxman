@@ -53,6 +53,14 @@ describe('floor edits', () => {
     expect(checkPlan(noRoom)).toEqual([]);
   });
 
+  it('leaves a clean drawing whichever room is deleted (corners filled once)', () => {
+    const f = f0();
+    for (const r of f.rooms) {
+      const g = removeSel(f, { t: 'room', id: r.id }, 0.75).floor;
+      expect(checkPlan(g), `after deleting ${r.label}`).toEqual([]);
+    }
+  });
+
   it('sets a wall length along the wall', () => {
     expect(setWallLength({ id: 'w', x1: 0, y1: 0, x2: 3, y2: 4, t: 0.375 }, 10)).toMatchObject({ x2: 6, y2: 8 });
   });

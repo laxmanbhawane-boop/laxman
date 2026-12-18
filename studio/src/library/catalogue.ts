@@ -1952,3 +1952,13 @@ export const WALL_TYPES: Record<string, WallTypeDef> = {
     advice: "Glass is not cut on site: order a new toughened panel to size."
   }
 };
+
+/** Service runs, as in the prototype. */
+export const LINE_STYLES: Record<import('../geometry/types').LineKind, import('./types').LineStyleDef> = {
+  elec: { label: 'Electrical conduit', colour: '#f9a825', dash: '6 4', width: 2, tag: 'E' },
+  water: { label: 'Cold water (CPVC)', colour: '#1e88e5', dash: '', width: 2.5, tag: 'CW' },
+  hot: { label: 'Hot water (CPVC)', colour: '#e53935', dash: '', width: 2.5, tag: 'HW' },
+  drain: { label: 'Drain / waste (PVC)', colour: '#6d4c41', dash: '10 5', width: 3.5, tag: 'D' },
+  gas: { label: 'Gas pipe (PNG)', colour: '#ff8f00', dash: '10 3 2 3', width: 2.5, tag: 'G' },
+  data: { label: 'Data / TV cable', colour: '#8e24aa', dash: '2 3', width: 1.5, tag: 'TV' },
+};

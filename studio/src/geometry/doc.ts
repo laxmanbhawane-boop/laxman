@@ -1,7 +1,7 @@
-import type { Floor, Item, Marker, PlanDoc, Room, RoomType, Wall } from './types';
+import type { Dim, Floor, Item, Line, LineKind, Marker, Note, PlanDoc, Room, RoomType, Wall } from './types';
 import { ROOM_RULES } from './vastu';
 import { wallsFromRooms } from './walls';
-import { idMaker } from './sample';
+import { emptyFloor, idMaker } from './sample';
 import { FURNITURE, MARKERS, WALL_TYPES } from '../library/catalogue';
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -39,7 +39,40 @@ function readWall(q: Obj, i: number): Wall {
     x1: q.x1 as number, y1: q.y1 as number, x2: q.x2 as number, y2: q.y2 as number, t: q.t as number,
     ...(typeof q.type === 'string' && q.type in WALL_TYPES ? { type: q.type } : {}),
     ...(q.fromRoom === true ? { fromRoom: true as const } : {}),
+    ...(num(q.bulge) && Math.abs(q.bulge) >= 0.02 ? { bulge: q.bulge } : {}),
   };
+}
+
+export const LINE_KINDS: LineKind[] = ['elec', 'water', 'hot', 'drain', 'gas', 'data'];
+
+function readDim(q: Obj): Dim | null {
+  if (![q.x1, q.y1, q.x2, q.y2].every(num)) return null;
+  return { id: str(q.id, 40) || 'd', x1: q.x1 as number, y1: q.y1 as number, x2: q.x2 as number, y2: q.y2 as number, off: num(q.off) ? q.off : 1.5 };
+}
+
+function readNote(q: Obj): Note | null {
+  const text = str(q.text ?? q.t, 500);
+  if (!text || !num(q.x) || !num(q.y)) return null;
+  const size = num(q.size) ? q.size : num(q.s) ? q.s : 1;
+  return { id: str(q.id, 40) || 'n', x: q.x, y: q.y, text, size: Math.max(0.2, Math.min(10, size)) };
+}
+
+function readLine(q: Obj): Line | null {
+  if (![q.x1, q.y1, q.x2, q.y2].every(num)) return null;
+  const kind = LINE_KINDS.includes(q.kind as LineKind) ? (q.kind as LineKind) : 'elec';
+  return { id: str(q.id, 40) || 'l', kind, x1: q.x1 as number, y1: q.y1 as number, x2: q.x2 as number, y2: q.y2 as number };
+}
+
+/** Give every object a unique id, keeping the ones that are already unique. */
+function uniqueIds<T extends { id: string }>(list: T[], prefix: string): T[] {
+  const seen = new Set<string>();
+  let n = 0;
+  return list.map((o) => {
+    let id = o.id;
+    while (!id || seen.has(id)) id = `${prefix}${++n}x`;
+    seen.add(id);
+    return id === o.id ? o : { ...o, id };
+  });
 }
 
 function readItem(q: Obj, i: number): Item | null {
@@ -71,6 +104,9 @@ function readFloor(q: Obj, i: number): Floor {
     walls: list(q.walls, 'walls').map(readWall),
     items: list(q.items, 'items').map(readItem).filter((x): x is Item => x !== null),
     marks: list(q.marks, 'markers').map(readMarker).filter((x): x is Marker => x !== null),
+    dims: uniqueIds(list(q.dims, 'dimensions').map(readDim).filter((x): x is Dim => x !== null), 'd'),
+    notes: uniqueIds(list(q.notes, 'notes').map(readNote).filter((x): x is Note => x !== null), 'n'),
+    lines: uniqueIds(list(q.lines, 'lines').map(readLine).filter((x): x is Line => x !== null), 'l'),
     autoWalls: q.autoWalls !== false,
   };
 }
@@ -159,7 +195,10 @@ export function importPrototype(input: unknown): ImportReport {
   for (const w of Array.isArray(o.walls) ? (o.walls as Obj[]) : []) {
     if (![w.x1, w.y1, w.x2, w.y2, w.t].every(num) || (w.t as number) <= 0) continue;
     if (num(w.bulge) && Math.abs(w.bulge) >= 0.02) {
+      // Curved walls run exactly end to end in the prototype too.
       curvedWalls++;
+      walls.push({ id: wid(), x1: w.x1 as number, y1: w.y1 as number, x2: w.x2 as number, y2: w.y2 as number, t: w.t as number, bulge: w.bulge,
+        ...(typeof w.type === 'string' && w.type in WALL_TYPES ? { type: w.type } : {}) });
       continue;
     }
     const [x1, y1, x2, y2, t] = [w.x1, w.y1, w.x2, w.y2, w.t] as number[];
@@ -176,7 +215,6 @@ export function importPrototype(input: unknown): ImportReport {
       ...(typeof w.type === 'string' && w.type in WALL_TYPES ? { type: w.type } : {}),
     });
   }
-  left(curvedWalls, curvedWalls > 1 ? 'curved walls were' : 'curved wall was');
 
   const iid = idMaker('i');
   const items: Item[] = [];
@@ -201,16 +239,19 @@ export function importPrototype(input: unknown): ImportReport {
   for (const m of Array.isArray(o.marks) ? (o.marks as Obj[]) : []) {
     if (typeof m.k === 'string' && m.k in MARKERS && num(m.x) && num(m.y)) marks.push({ id: mid(), kind: m.k, x: m.x, y: m.y });
   }
-  for (const [k, what] of [['lines', 'service lines'], ['dims', 'dimensions'], ['texts', 'notes']] as const) {
-    const a = o[k];
-    if (Array.isArray(a) && a.length) notes.push(`${a.length} ${what} not brought in yet`);
-  }
+  const did = idMaker('d');
+  const dims = (Array.isArray(o.dims) ? (o.dims as Obj[]) : []).map(readDim).filter((x): x is Dim => x !== null).map((x) => ({ ...x, id: did() }));
+  const nid = idMaker('n');
+  const texts = (Array.isArray(o.texts) ? (o.texts as Obj[]) : []).map(readNote).filter((x): x is Note => x !== null).map((x) => ({ ...x, id: nid() }));
+  const lid = idMaker('l');
+  const lines = (Array.isArray(o.lines) ? (o.lines as Obj[]) : []).map(readLine).filter((x): x is Line => x !== null).map((x) => ({ ...x, id: lid() }));
+  if (curvedWalls) notes.push(`${curvedWalls} curved wall${curvedWalls > 1 ? 's' : ''} brought in`);
   if (Array.isArray(o.levels) && o.levels.length > 1) notes.push('Only the floor that was open is brought in');
 
   const auto = walls.length === 0;
   const floor: Floor = {
-    id: 'f1', name: 'Flat', height: num(o.ceil) && o.ceil >= 6 && o.ceil <= 30 ? o.ceil : 10,
-    rooms, walls: auto ? wallsFromRooms(rooms, wallT, wid) : walls, items, marks, autoWalls: auto,
+    ...emptyFloor('f1', 'Flat', num(o.ceil) && o.ceil >= 6 && o.ceil <= 30 ? o.ceil : 10),
+    rooms, walls: auto ? wallsFromRooms(rooms, wallT, wid) : walls, items, marks, dims, notes: texts, lines, autoWalls: auto,
   };
   if (auto) notes.push('Walls were built round the rooms');
   const plan: PlanDoc = { v: 2, name: str(o.name) || 'Imported plan', units: o.units === 'm' ? 'm' : 'ft', north: num(o.north) ? ((o.north % 360) + 360) % 360 : 0, wallT, floors: [floor] };
@@ -218,5 +259,5 @@ export function importPrototype(input: unknown): ImportReport {
 }
 
 export function blankPlan(name = 'New plan'): PlanDoc {
-  return { v: 2, name, units: 'ft', north: 0, wallT: 0.75, floors: [{ id: 'f1', name: 'Flat', height: 10, rooms: [], walls: [], items: [], marks: [], autoWalls: true }] };
+  return { v: 2, name, units: 'ft', north: 0, wallT: 0.75, floors: [emptyFloor('f1', 'Flat')] };
 }

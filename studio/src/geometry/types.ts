@@ -41,6 +41,43 @@ export interface Wall {
   type?: string;
   /** Built from the room outlines rather than drawn by hand. */
   fromRoom?: true;
+  /**
+   * For a curved wall: how far the middle of the arc stands off the straight
+   * line between the ends (the sagitta), in feet. Positive bows to the left
+   * going from end 1 to end 2 on the screen. 0 or missing is straight.
+   */
+  bulge?: number;
+}
+
+/** A dimension line between two points, drawn `off` feet to the left of 1→2. */
+export interface Dim {
+  id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  off: number;
+}
+
+/** A text note on the plan. Size is the letter height in feet. */
+export interface Note {
+  id: string;
+  x: number;
+  y: number;
+  text: string;
+  size: number;
+}
+
+export type LineKind = 'elec' | 'water' | 'hot' | 'drain' | 'gas' | 'data';
+
+/** A service run: electrical conduit, water, drain, gas or data. */
+export interface Line {
+  id: string;
+  kind: LineKind;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
 }
 
 /**
@@ -79,6 +116,9 @@ export interface Floor {
   walls: Wall[];
   items: Item[];
   marks: Marker[];
+  dims: Dim[];
+  notes: Note[];
+  lines: Line[];
   /**
    * When on, the walls built from rooms are rebuilt whenever a room changes.
    * Editing one of those walls by hand turns it off, so the edit is kept.

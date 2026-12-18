@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import {
-  addPoint, addWall, angleOf, CHAIN_TOOLS, endChain, extendWall, formatLength, idsFor, initialDraft, nextId, orthoPoint, PARTITION,
+  addPoint, addWall, angleOf, CHAIN_TOOLS, emptyFloor, joinOverlapping, type Dim, type Line, type LineKind, type Note, endChain, extendWall, formatLength, idsFor, initialDraft, nextId, orthoPoint, PARTITION,
   placeItem, planBox, rebuildWalls, removeSel, ROOM_RULES, setTool, setWallLength, snapPoint, trimWall, typeText, withRooms, withWalls,
   type DraftState, type Effect, type Floor, type Item, type PlanDoc, type Pt, type Room, type RoomType, type Sel, type Snap, type Tool, type Wall,
 } from '../geometry';
-import { FURNITURE, WALL_TYPES } from '../library';
+import { FURNITURE, LINE_STYLES, WALL_TYPES } from '../library';
 import { ConflictError, type Project, type ProjectStore } from '../data/store';
 import { PlanView, type Hit, type PlanViewHandle, type Preview, type SizeMode } from './PlanView';
-import { AddPanel, CheckPanel, ItemPanel, MarkerPanel, PlanPanel, RoomPanel, VastuPanel, WallPanel } from './panels';
+import { AddPanel, CheckPanel, DimPanel, ItemPanel, LinePanel, MarkerPanel, NotePanel, PlanPanel, RoomPanel, VastuPanel, WallPanel } from './panels';
 import { download } from './files';
 import { ask, framed } from './confirm';
 
@@ -24,6 +24,10 @@ const TOOLS: { tool: Tool; label: string; key: string; tip: string }[] = [
   { tool: 'select', label: 'Select', key: 'V', tip: 'Select and move. Drag empty space to pan.' },
   { tool: 'room', label: 'Room', key: 'ROOM', tip: 'Click two corners, or click one and type the inside size' },
   { tool: 'wall', label: 'Wall', key: 'W', tip: 'Click point to point, or type lengths. C closes, Enter ends.' },
+  { tool: 'arc', label: 'Curved wall', key: 'ARC', tip: 'Like Wall, but curved. Set the curve depth in Properties.' },
+  { tool: 'dim', label: 'Dimension', key: 'DIM', tip: 'Click two points to dimension them' },
+  { tool: 'text', label: 'Text', key: 'TEXT', tip: 'Click where the note goes, then type it in Properties' },
+  { tool: 'line', label: 'Pipe / wire', key: 'PIPE', tip: 'Draw service runs point to point' },
   { tool: 'measure', label: 'Measure', key: 'DI', tip: 'Distance and angle between two points' },
   { tool: 'trim', label: 'Trim', key: 'TR', tip: 'Click the part of a wall to cut away between crossing walls' },
   { tool: 'extend', label: 'Extend', key: 'EX', tip: 'Click near a wall end to run it to the next wall' },
@@ -52,6 +56,7 @@ export function Editor({ store, project, onClose }: Props) {
   const [placing, setPlacing] = useState<string | null>(null);
   const [grid, setGrid] = useState(1 / 12);
   const [wallType, setWallType] = useState('brick45');
+  const [lineKind, setLineKind] = useState<LineKind>('elec');
   const [log, setLog] = useState<string[]>(['Pick a tool, or type a command such as WALL or HELP below.']);
   const [cursor, setCursor] = useState<Pt | null>(null);
   const [snap, setSnap] = useState<Snap | null>(null);
@@ -60,7 +65,7 @@ export function Editor({ store, project, onClose }: Props) {
 
   const undo = useRef<PlanDoc[]>([]);
   const redo = useRef<PlanDoc[]>([]);
-  const drag = useRef<{ t: 'room' | 'item' | 'mark'; id: string; dx: number; dy: number; start: PlanDoc; moved: boolean } | null>(null);
+  const drag = useRef<{ t: 'room' | 'item' | 'mark' | 'note'; id: string; dx: number; dy: number; start: PlanDoc; moved: boolean } | null>(null);
   const view = useRef<PlanViewHandle>(null);
   const cmdBox = useRef<HTMLInputElement>(null);
   const docRef = useRef(doc);
@@ -175,6 +180,36 @@ export function Editor({ store, project, onClose }: Props) {
           editFloor((f) => addWall(f, e, T?.t ?? PARTITION, wallType));
           break;
         }
+        case 'arc': {
+          const T = WALL_TYPES[wallType];
+          const L = Math.hypot(e.x2 - e.x1, e.y2 - e.y1);
+          editFloor((f) => addWall(f, e, T?.t ?? PARTITION, wallType, L * 0.25));
+          break;
+        }
+        case 'dim':
+          editFloor((f) => ({ ...f, dims: [...f.dims, { id: nextId('d', f.dims), x1: e.x1, y1: e.y1, x2: e.x2, y2: e.y2, off: 1.5 } satisfies Dim] }));
+          break;
+        case 'line':
+          editFloor((f) => ({ ...f, lines: [...f.lines, { id: nextId('l', f.lines), kind: lineKind, x1: e.x1, y1: e.y1, x2: e.x2, y2: e.y2 } satisfies Line] }));
+          break;
+        case 'text': {
+          const f = docRef.current.floors.find((x) => x.id === fid)!;
+          const n: Note = { id: nextId('n', f.notes), x: e.x, y: e.y, text: 'Note', size: 1 };
+          editFloor((g) => ({ ...g, notes: [...g.notes, n] }));
+          setSel({ t: 'note', id: n.id });
+          setTab('props');
+          break;
+        }
+        case 'join': {
+          const f = docRef.current.floors.find((x) => x.id === fid)!;
+          const r = joinOverlapping(f.walls);
+          if (!r.removed) say('No walls lie on top of each other on this floor');
+          else editWalls(r.walls, `Joined ${r.removed} overlapping wall${r.removed > 1 ? 's' : ''}`);
+          break;
+        }
+        case 'check':
+          setTab('check');
+          break;
         case 'room': {
           const f = docRef.current.floors.find((x) => x.id === fid)!;
           const r: Room = { id: nextId('r', f.rooms), type: 'bed', label: `Room ${f.rooms.length + 1}`, x: e.x, y: e.y, w: e.w, h: e.h };
@@ -247,15 +282,16 @@ export function Editor({ store, project, onClose }: Props) {
     if (tool === 'erase') {
       if (!hit) return;
       deleteSel(hit);
-      say(`Deleted the ${hit.t === 'mark' ? 'marker' : hit.t}`);
+      say(`Deleted the ${{ mark: 'marker', dim: 'dimension', note: 'note', line: 'run', room: 'room', wall: 'wall', item: 'item' }[hit.t]}`);
       return;
     }
     // Select: pick, and start dragging rooms, items and markers.
     setSel(hit);
     if (hit) setTab('props');
-    if (hit && hit.t !== 'wall') {
-      const o = hit.t === 'room' ? floor.rooms.find((r) => r.id === hit.id) : hit.t === 'item' ? floor.items.find((i) => i.id === hit.id) : floor.marks.find((m) => m.id === hit.id);
-      if (o) drag.current = { t: hit.t, id: hit.id, dx: p0.x - o.x, dy: p0.y - o.y, start: docRef.current, moved: false };
+    if (hit && (hit.t === 'room' || hit.t === 'item' || hit.t === 'mark' || hit.t === 'note')) {
+      const t = hit.t;
+      const o = t === 'room' ? floor.rooms.find((r) => r.id === hit.id) : t === 'item' ? floor.items.find((i) => i.id === hit.id) : t === 'mark' ? floor.marks.find((m) => m.id === hit.id) : floor.notes.find((n) => n.id === hit.id);
+      if (o) drag.current = { t, id: hit.id, dx: p0.x - o.x, dy: p0.y - o.y, start: docRef.current, moved: false };
     }
   };
 
@@ -277,6 +313,10 @@ export function Editor({ store, project, onClose }: Props) {
         const it = f.items.find((q) => q.id === d.id);
         if (!it || (it.x === x && it.y === y)) return;
         nf = { ...f, items: f.items.map((q) => (q.id === d.id ? placeItem(f, { ...q, x, y }) : q)) };
+      } else if (d.t === 'note') {
+        const n = f.notes.find((q) => q.id === d.id);
+        if (!n || (n.x === x && n.y === y)) return;
+        nf = { ...f, notes: f.notes.map((q) => (q.id === d.id ? { ...q, x, y } : q)) };
       } else {
         const m = f.marks.find((q) => q.id === d.id);
         if (!m || (m.x === x && m.y === y)) return;
@@ -353,7 +393,7 @@ export function Editor({ store, project, onClose }: Props) {
     const id = nextId('f', d.floors);
     const f: Floor = copy
       ? { ...floor, id, name: `${floor.name} copy`, items: [], marks: [] }
-      : { id, name: `Floor ${d.floors.length + 1}`, height: floor.height, rooms: [], walls: [], items: [], marks: [], autoWalls: true };
+      : emptyFloor(id, `Floor ${d.floors.length + 1}`, floor.height);
     change({ ...d, floors: [...d.floors, f] });
     setFid(id);
     setSel(null);
@@ -391,6 +431,11 @@ export function Editor({ store, project, onClose }: Props) {
   const selWall = sel?.t === 'wall' ? floor.walls.find((w) => w.id === sel.id) : undefined;
   const selItem = sel?.t === 'item' ? floor.items.find((i) => i.id === sel.id) : undefined;
   const selMark = sel?.t === 'mark' ? floor.marks.find((m) => m.id === sel.id) : undefined;
+  const selDim = sel?.t === 'dim' ? floor.dims.find((d) => d.id === sel.id) : undefined;
+  const selNote = sel?.t === 'note' ? floor.notes.find((n) => n.id === sel.id) : undefined;
+  const selLine = sel?.t === 'line' ? floor.lines.find((l) => l.id === sel.id) : undefined;
+  const patch = <K extends 'dims' | 'notes' | 'lines'>(key: K, id: string, p: Partial<Floor[K][number]>) =>
+    editFloor((f) => ({ ...f, [key]: (f[key] as { id: string }[]).map((o) => (o.id === id ? { ...o, ...p } : o)) }));
 
   const status = {
     saved: `Saved · version ${rev}${store.kind === 'local' ? ' · this browser' : ''}`,
@@ -434,7 +479,12 @@ export function Editor({ store, project, onClose }: Props) {
             ))}
             <span className="sep" />
             <button type="button" className={draft.ortho ? 'tool on' : 'tool'} aria-pressed={draft.ortho} title="Keep walls level or plumb (ORTHO)" onClick={() => step(typeText(draftRef.current, 'ORTHO', cursor, units))}>Ortho</button>
-            {draft.tool === 'wall' && (
+            {draft.tool === 'line' && (
+              <select aria-label="Service run kind" value={lineKind} onChange={(e) => setLineKind(e.target.value as LineKind)}>
+                {(Object.keys(LINE_STYLES) as LineKind[]).map((k) => <option key={k} value={k}>{LINE_STYLES[k].label}</option>)}
+              </select>
+            )}
+            {(draft.tool === 'wall' || draft.tool === 'arc') && (
               <select aria-label="New wall type" value={wallType} onChange={(e) => setWallType(e.target.value)}>
                 {DRAW_TYPES.map((k) => <option key={k} value={k}>{WALL_TYPES[k]!.label}</option>)}
               </select>
@@ -527,6 +577,12 @@ export function Editor({ store, project, onClose }: Props) {
                   setSel({ t: 'item', id: c.id });
                 }}
               />
+            ) : selDim ? (
+              <DimPanel dim={selDim} units={units} onChange={(p) => patch('dims', selDim.id, p)} onDelete={() => deleteSel({ t: 'dim', id: selDim.id })} />
+            ) : selNote ? (
+              <NotePanel note={selNote} units={units} onChange={(p) => patch('notes', selNote.id, p)} onDelete={() => deleteSel({ t: 'note', id: selNote.id })} />
+            ) : selLine ? (
+              <LinePanel line={selLine} units={units} onChange={(p) => patch('lines', selLine.id, p)} onDelete={() => deleteSel({ t: 'line', id: selLine.id })} />
             ) : selMark ? (
               <MarkerPanel mark={selMark} floor={floor} north={doc.north} onDelete={() => deleteSel({ t: 'mark', id: selMark.id })} />
             ) : (
@@ -569,7 +625,7 @@ export function Editor({ store, project, onClose }: Props) {
             />
           )}
           {tab === 'vastu' && <VastuPanel floor={floor} north={doc.north} onSelect={(s) => { setSel(s); setTab('props'); }} />}
-          {tab === 'check' && <CheckPanel floor={floor} />}
+          {tab === 'check' && <CheckPanel floor={floor} onSelect={(s) => { setSel(s); setTab('props'); }} onJoin={() => run([{ k: 'join' }])} />}
         </aside>
       </div>
     </div>

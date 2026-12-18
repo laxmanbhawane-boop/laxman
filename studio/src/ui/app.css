@@ -199,3 +199,14 @@ summary { cursor: pointer; font-weight: 600; font-size: 0.92rem; padding: 0.25re
 dialog.ask { border: 1px solid var(--line); border-radius: 12px; padding: 1.1rem 1.2rem; background: var(--panel); color: var(--ink); max-width: 26rem; }
 dialog.ask::backdrop { background: rgb(0 0 0 / 0.35); }
 dialog.ask p { margin: 0 0 1rem; }
+
+.plan .dim { stroke: var(--ink); }
+.plan .dim text { fill: var(--ink); font-weight: 600; paint-order: stroke; }
+.plan .dim.sel { stroke: var(--sel); }
+.plan .dim.sel text { fill: var(--sel); }
+.plan .note { fill: var(--ink); font-weight: 500; }
+.plan .note.sel { fill: var(--sel); }
+.plan.cur-grab .note { cursor: move; }
+textarea { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 0.4rem 0.55rem; width: 100%; resize: vertical; }
+.big { font-size: 1.4rem; font-weight: 700; margin: 0 0 0.5rem; font-variant-numeric: tabular-nums; }
+.plan .note { paint-order: stroke; stroke: var(--bg); stroke-width: 0.18em; stroke-linejoin: round; }

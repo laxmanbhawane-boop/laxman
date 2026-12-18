@@ -50,3 +50,14 @@ export interface WallTypeDef {
   cut: 'structural' | 'heavy' | 'light' | 'easy';
   advice: string;
 }
+
+export interface LineStyleDef {
+  label: string;
+  colour: string;
+  /** SVG dash pattern in screen pixels, empty for solid. */
+  dash: string;
+  /** Line width in screen pixels. */
+  width: number;
+  /** Short tag printed along the run. */
+  tag: string;
+}

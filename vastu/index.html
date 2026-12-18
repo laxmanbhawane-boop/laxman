@@ -136,6 +136,8 @@ footer{color:var(--soft);font-size:14px}
 <button type="button" data-tool="text" title="Add a note (T)"><svg viewBox="0 0 24 24"><path d="M5 5h14M12 5v15" stroke="currentColor" stroke-width="2.5"/></svg>Text</button>
 <button type="button" data-tool="arc" title="Curved wall: drag from one end to the other, then bend it with the diamond (C)"><svg viewBox="0 0 24 24"><path d="M3 19Q12 1 21 19" stroke="currentColor" stroke-width="3.5" fill="none"/></svg>Curved wall</button>
 <button type="button" data-tool="line" title="Pipe or wire: drag from point to point (L)"><svg viewBox="0 0 24 24"><path d="M3 18H12V6H21" stroke="currentColor" stroke-width="2.5" stroke-dasharray="4 2" fill="none"/></svg>Pipe / wire</button><select id="lkind" aria-label="Pipe or wire type" style="width:auto;min-height:42px"></select>
+<button type="button" data-tool="trim" title="Trim: click the part of a wall or pipe to cut back to the walls it crosses (TR)"><svg viewBox="0 0 24 24"><path d="M3 12h18M12 3v18" stroke="currentColor" stroke-width="2.5"/><path d="M14 12h7" stroke="#e53935" stroke-width="3"/></svg>Trim</button>
+<button type="button" data-tool="extend" title="Extend: click near the end of a wall or pipe to run it to the next wall (EX)"><svg viewBox="0 0 24 24"><path d="M3 12h10" stroke="currentColor" stroke-width="2.5"/><path d="M13 12h6" stroke="currentColor" stroke-width="2.5" stroke-dasharray="2 2"/><path d="M20 4v16" stroke="currentColor" stroke-width="2.5"/></svg>Extend</button>
 <button type="button" data-tool="erase" title="Erase: drag along a wall to cut out exactly that part, or tap a wall to type the size of the opening (E)"><svg viewBox="0 0 24 24"><path d="M4 15l8-8 7 7-5 5H8z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14 19h7" stroke="currentColor" stroke-width="2"/></svg>Erase</button>
 <span class="sep"></span>
 <button type="button" id="undo" title="Undo (Ctrl+Z)">Undo</button>
@@ -249,6 +251,7 @@ footer{color:var(--soft);font-size:14px}
 <dt>Del, Esc</dt><dd>Delete, deselect</dd>
 <dt>/ or digits</dt><dd>Jump to the command line; Enter runs it</dd>
 <dt>Enter, C</dt><dd>Finish or close joined walls</dd>
+<dt>TR, EX</dt><dd>Trim or extend (type in the command line)</dd>
 <dt>Alt while drawing</dt><dd>Free angle for walls</dd>
 </dl>
 </div>
@@ -646,7 +649,27 @@ const px=g[0]+dx*t,py=g[1]+dy*t,d=Math.hypot(o.x-px,o.y-py);if(d<bd){bd=d;best={
 if(!best){o.host=false;return}const a=((best.ang%360)+360)%360,b=(a+180)%360,cur=q.rot||0,df=v=>Math.abs(((v-cur+540)%360)-180);
 o.x=best.px;o.y=best.py;o.rot=Math.round(df(a)<=df(b)?a:b);o.h=Math.max(.3,best.t+.04);o.host=true}
 // snap a wall end onto the nearest wall end or room corner
-let SNAPPT=null,CH=null;
+let SNAPPT=null,CH=null,TPREV=null;
+// ---------- trim and extend ----------
+function segX(a,b){// where straight piece a meets the centre line of b: [t along a, s along b]
+const dx=a.x2-a.x1,dy=a.y2-a.y1,ex=b.x2-b.x1,ey=b.y2-b.y1,den=dx*ey-dy*ex;if(Math.abs(den)<1e-9)return null;const qx=b.x1-a.x1,qy=b.y1-a.y1;return[(qx*ey-qy*ex)/den,(qx*dy-qy*dx)/den]}
+function cutters(o){const isL=!!o.kind,list=[];for(const w of S.walls)if(w!==o&&!arcOf(w))list.push(w);if(isL)for(const l of S.lines||[])if(l!==o)list.push(l);return list}
+const sRange=b=>{const L=Math.hypot(b.x2-b.x1,b.y2-b.y1)||1;return[-(b.kind?0:(b.e1??b.t/2))/L-1e-6,1+(b.kind?0:(b.e2??b.t/2))/L+1e-6]};
+function trimPlan(o,p){if(arcOf(o))return{err:'Curved walls are trimmed with Erase'};const dx=o.x2-o.x1,dy=o.y2-o.y1,L2=dx*dx+dy*dy||1,tc=Math.max(0,Math.min(1,((p.x-o.x1)*dx+(p.y-o.y1)*dy)/L2));let lo=null,hi=null;
+for(const b of cutters(o)){const r=segX(o,b);if(!r)continue;const[t,s2]=r,[s0,s1]=sRange(b);if(s2<s0||s2>s1||t<=1e-6||t>=1-1e-6)continue;if(t<tc&&(!lo||t>lo.t))lo={t,b};if(t>tc&&(!hi||t<hi.t))hi={t,b}}
+return{t0:lo?lo.t:0,t1:hi?hi.t:1,lo,hi}}
+function doTrim(o,p){const T=trimPlan(o,p);if(T.err){toast(T.err);return}const arr=o.kind?S.lines:S.walls,i=arr.indexOf(o);if(i<0)return;push();
+if(!T.lo&&!T.hi){arr.splice(i,1);cmdLog('Removed: it crosses no other wall');update();return}
+const L=Math.hypot(o.x2-o.x1,o.y2-o.y1),parts=[];const piece=(a,b)=>{const q=o.kind?{...o,id:nid('l'),x1:o.x1+(o.x2-o.x1)*a,y1:o.y1+(o.y2-o.y1)*a,x2:o.x1+(o.x2-o.x1)*b,y2:o.y1+(o.y2-o.y1)*b}:subW(o,a,b);return q};
+if(T.lo&&T.t0>1e-6){const q=piece(0,T.t0);if(!o.kind)q.e2=T.lo.b.kind?0:T.lo.b.t/2;parts.push(q)}
+if(T.hi&&T.t1<1-1e-6){const q=piece(T.t1,1);if(!o.kind)q.e1=T.hi.b.kind?0:T.hi.b.t/2;parts.push(q)}
+arr.splice(i,1,...parts);if(SEL&&!obj(SEL))SEL=null;cmdLog(`Trimmed ${fmtL((T.t1-T.t0)*L)}`);update()}
+function extendPlan(o,p){if(arcOf(o))return{err:'Curved walls cannot be extended'};const dx=o.x2-o.x1,dy=o.y2-o.y1,L2=dx*dx+dy*dy||1,tc=((p.x-o.x1)*dx+(p.y-o.y1)*dy)/L2,end=tc>=.5?1:0;let best=null;
+for(const b of cutters(o)){const r=segX(o,b);if(!r)continue;const[t,s2]=r,[s0,s1]=sRange(b);if(s2<s0||s2>s1)continue;if(end===1&&t>1+1e-6&&(!best||t<best.t))best={t,b};if(end===0&&t<-1e-6&&(!best||t>best.t))best={t,b}}
+if(!best)return{err:'There is no wall in line with this end to extend to'};return{end,t:best.t,b:best.b,x:o.x1+dx*best.t,y:o.y1+dy*best.t}}
+function doExtend(o,p){const X=extendPlan(o,p);if(X.err){toast(X.err);cmdLog(X.err);return}push();const L0=Math.hypot(o.x2-o.x1,o.y2-o.y1);
+if(X.end===1){o.x2=X.x;o.y2=X.y;if(!o.kind)o.e2=X.b.kind?0:X.b.t/2}else{o.x1=X.x;o.y1=X.y;if(!o.kind)o.e1=X.b.kind?0:X.b.t/2}
+cmdLog(`Extended by ${fmtL(Math.hypot(o.x2-o.x1,o.y2-o.y1)-L0)}`);SEL={t:o.kind?'line':'wall',id:o.id};update()}
 const CHAIN=['wall','arc','line','dim','room','measure'];
 function cmdLog(m){const el=$('cmdlog');el.textContent=(el.textContent?el.textContent+'\n':'')+m;el.textContent=el.textContent.split('\n').slice(-30).join('\n');el.scrollTop=el.scrollHeight}
 function cmdPrompt(){const el=$('cmdp');if(!el)return;el.textContent=!CH?(CHAIN.includes(TOOL)?'Start point':'Command'):CH.tool==='room'?'Opposite corner':(CH.tool==='dim'||CH.tool==='measure')?'Second point':'Next point';
@@ -670,7 +693,7 @@ const parts=s1.split(/\s*[,;]\s*/);if(parts.length===2){const X=parseL(parts[0])
 const L=parseL(s1);if(isNaN(L)||!base)return null;let ux=1,uy=0;const c=CH.cur,dx=c.x-base.x,dy=c.y-base.y,d=Math.hypot(dx,dy);if(d>1e-6){ux=dx/d;uy=dy/d}return{x:base.x+ux*L,y:base.y+uy*L}}
 function runCmd(raw){const s0=raw.trim(),U=s0.toUpperCase();if(!s0){if(CH)endChain();return}cmdLog('> '+s0);
 const go=t=>{setTool(t);cmdPrompt();cmdLog(CHAIN.includes(t)?'Click a start point, or type X,Y':'Ready')};
-const C={WALL:'wall',W:'wall',ARC:'arc',A:'arc',PIPE:'line',WIRE:'line',LINE:'line',L:'line',ROOM:'room',REC:'room',RECTANG:'room',DIM:'dim',D:'dim',MEASURE:'measure',DIST:'measure',DI:'measure',TEXT:'text',T:'text',ERASE:'erase',E:'erase',SELECT:'select',V:'select',PAN:'pan',P:'pan'};
+const C={TRIM:'trim',TR:'trim',EXTEND:'extend',EX:'extend',WALL:'wall',W:'wall',ARC:'arc',A:'arc',PIPE:'line',WIRE:'line',LINE:'line',L:'line',ROOM:'room',REC:'room',RECTANG:'room',DIM:'dim',D:'dim',MEASURE:'measure',DIST:'measure',DI:'measure',TEXT:'text',T:'text',ERASE:'erase',E:'erase',SELECT:'select',V:'select',PAN:'pan',P:'pan'};
 if(C[U]){go(C[U]);return}
 if(U==='U'||U==='UNDO'){undo();cmdLog('Undone');return}if(U==='REDO'){redo();cmdLog('Redone');return}
 if(U==='Z'||U==='ZOOM'||U==='FIT'||U==='ZE'){fit();return}
@@ -678,7 +701,7 @@ if(U==='ORTHO'){S.ortho=!S.ortho;$('ortho').classList.toggle('on',!!S.ortho);cmd
 if(U==='3D'){setView('3d');return}if(U==='2D'){setView('2d');return}if(U==='CHECK'||U==='AUDIT'||U==='OVERKILL'){showAudit();return}
 if(U.startsWith('SNAP')){const v=s0.slice(4).trim();if(/^off$/i.test(v)){S.snap=0;cmdLog('Grid snap off (object snap still on)')}else{const x=parseL(v);if(isNaN(x)||x<=0){cmdLog('Say SNAP 1mm, SNAP 1in, SNAP 6in or SNAP OFF');return}S.snap=x;cmdLog('Grid snap '+fmtL(x))}update();return}
 if(U==='C'||U==='CLOSE'){if(CH&&CH.n>=2&&CH.tool!=='room'){chainSeg({...CH.start});endChain()}else cmdLog('Close needs at least two pieces');return}
-if(U==='HELP'||U==='?'){cmdLog("Tools: WALL, ARC, PIPE, ROOM, DIM, MEASURE, TEXT, ERASE, SELECT, PAN.  Edit: UNDO, REDO, CHECK.  View: FIT, 2D, 3D.  Settings: ORTHO, SNAP 1mm.\nWhile drawing: 12'6\" (along the pointer), @12'6\"<90 (angle: 0 right, 90 up), @5',-3' (x right, y up), 10',20' (as the cursor readout), 12'6x10' (room inside size). C closes, Enter ends, Esc cancels.");return}
+if(U==='HELP'||U==='?'){cmdLog("Tools: WALL, ARC, PIPE, ROOM, DIM, MEASURE, TEXT, TRIM, EXTEND, ERASE, SELECT, PAN.  Edit: UNDO, REDO, CHECK.  View: FIT, 2D, 3D.  Settings: ORTHO, SNAP 1mm.\nWhile drawing: 12'6\" (along the pointer), @12'6\"<90 (angle: 0 right, 90 up), @5',-3' (x right, y up), 10',20' (as the cursor readout), 12'6x10' (room inside size). C closes, Enter ends, Esc cancels.");return}
 if(!CHAIN.includes(TOOL)){cmdLog('Unknown command. Type HELP for the list.');return}
 if(TOOL==='room'&&CH){const m=s0.replace(/^@/,'').match(/^(.+?)\s*[x\u00d7*,]\s*(.+)$/i);if(m){const W=parseL(m[1]),H=parseL(m[2]);if(!isNaN(W)&&!isNaN(H)&&W>0&&H>0){const s1=CH.start,c=CH.cur,sx=c.x<s1.x?-1:1,sy=c.y<s1.y?-1:1;chainSeg({x:s1.x+sx*W,y:s1.y+sy*H});return}}}
 const pt=typedPt(s0);if(!pt){cmdLog(CH?"Could not read that. Try 12'6\", @12'6\"<90 or @5',-3'":"Type the start point as X,Y, or click on the plan");return}
@@ -800,7 +823,7 @@ h+=`<g data-k="mark:${it.id}" transform="translate(${it.x} ${it.y})" style="curs
 return h}
 
 // selection, handles and live measuring
-function overlay(k){if(!SEL&&!M&&!(act&&act.k==='erase')&&!SNAPPT&&!CH)return'';const o0=()=>obj(SEL);let gd='';if(act&&act.G){const vb=vbox();if(act.G.x!=null)gd+=`<line x1="${act.G.x}" y1="${vb.y}" x2="${act.G.x}" y2="${vb.y+vb.h}" stroke="#e91e63" stroke-width="${1.2/k}" stroke-dasharray="${6/k} ${4/k}" pointer-events="none"/>`;if(act.G.y!=null)gd+=`<line x1="${vb.x}" y1="${act.G.y}" x2="${vb.x+vb.w}" y2="${act.G.y}" stroke="#e91e63" stroke-width="${1.2/k}" stroke-dasharray="${6/k} ${4/k}" pointer-events="none"/>`}const fz=px=>px/k,H=(id,x,y,shp)=>shp==='c'?`<circle data-k="h:${id}" cx="${x}" cy="${y}" r="${fz(8)}" fill="var(--kum)" stroke="#fff" stroke-width="${2/k}"/>`:`<rect data-k="h:${id}" x="${x-fz(7)}" y="${y-fz(7)}" width="${fz(14)}" height="${fz(14)}" fill="var(--kum)" stroke="#fff" stroke-width="${2/k}"/>`;
+function overlay(k){if(!SEL&&!M&&!(act&&act.k==='erase')&&!SNAPPT&&!CH&&!TPREV)return'';const o0=()=>obj(SEL);let gd='';if(act&&act.G){const vb=vbox();if(act.G.x!=null)gd+=`<line x1="${act.G.x}" y1="${vb.y}" x2="${act.G.x}" y2="${vb.y+vb.h}" stroke="#e91e63" stroke-width="${1.2/k}" stroke-dasharray="${6/k} ${4/k}" pointer-events="none"/>`;if(act.G.y!=null)gd+=`<line x1="${vb.x}" y1="${act.G.y}" x2="${vb.x+vb.w}" y2="${act.G.y}" stroke="#e91e63" stroke-width="${1.2/k}" stroke-dasharray="${6/k} ${4/k}" pointer-events="none"/>`}const fz=px=>px/k,H=(id,x,y,shp)=>shp==='c'?`<circle data-k="h:${id}" cx="${x}" cy="${y}" r="${fz(8)}" fill="var(--kum)" stroke="#fff" stroke-width="${2/k}"/>`:`<rect data-k="h:${id}" x="${x-fz(7)}" y="${y-fz(7)}" width="${fz(14)}" height="${fz(14)}" fill="var(--kum)" stroke="#fff" stroke-width="${2/k}"/>`;
 let h='';const o=SEL&&obj(SEL),dash=`fill="none" stroke="var(--kum)" stroke-width="${2/k}" stroke-dasharray="${6/k} ${4/k}" pointer-events="none"`;
 if(o&&SEL.t==='room'){h+=`<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" ${dash}/>`;if(!o.lock)[['nw',0,0],['n',.5,0],['ne',1,0],['e',1,.5],['se',1,1],['s',.5,1],['sw',0,1],['w',0,.5]].forEach(([n,a,b])=>h+=H(n,o.x+a*o.w,o.y+b*o.h))}
 if(o&&(SEL.t==='wall'||SEL.t==='dim'||SEL.t==='line')){const wm=wmid(o);if(SEL.t==='wall')h+=`<path d="${wpath(o)}" fill="none" stroke="var(--kum)" stroke-width="${2/k}" pointer-events="none"/>`+(o.lock?'':`<rect data-k="h:bg" x="${wm[0]-fz(7)}" y="${wm[1]-fz(7)}" width="${fz(14)}" height="${fz(14)}" transform="rotate(45 ${wm[0]} ${wm[1]})" fill="#fff" stroke="var(--kum)" stroke-width="${2.5/k}"/>`)+`<text x="${wm[0]}" y="${wm[1]-fz(14)}" text-anchor="middle" font-size="${fz(12)}" font-weight="700" fill="var(--kum)" stroke="var(--paper)" stroke-width="${3/k}" paint-order="stroke" pointer-events="none">${fmtL(wlen(o))}</text>`;if(!o.lock)h+=H('p1',o.x1,o.y1,'c')+H('p2',o.x2,o.y2,'c')}
@@ -810,7 +833,10 @@ if(o&&SEL.t==='text'){const w=o.t.length*o.s*.55;h+=`<rect x="${o.x-fz(3)}" y="$
 if(o&&SEL.t==='photo'){h+=`<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" ${dash}/>`;if(!o.lock)h+=H('ph',o.x+o.w,o.y+o.h)}
 if(act&&act.k==='erase'&&Math.abs(act.t1-act.t0)>.001){const w=act.w,a=Math.min(act.t0,act.t1),b=Math.max(act.t0,act.t1),sw=subW(w,a,b);uid--;h+=`<path d="${wpath(sw)}" fill="none" stroke="#e53935" stroke-width="${Math.max(w.t,6/k)}" stroke-opacity=".75" pointer-events="none"/><text x="${wmid(sw)[0]}" y="${wmid(sw)[1]-fz(14)}" text-anchor="middle" font-size="${fz(13)}" font-weight="700" fill="#e53935" stroke="var(--paper)" stroke-width="${3/k}" paint-order="stroke" pointer-events="none">Remove ${fmtL(wlen(sw))}, starting ${fmtL(Math.max(0,(refOf(w).one?a*wlen(w):(1-b)*wlen(w))-endOff(w,refOf(w).one?0:1)))} from the inside corner (${refOf(w).name})</text>`}
 if(CUT&&CUT.show&&SEL&&SEL.t==='wall'&&SEL.id===CUT.id&&o0()){const w=o0(),[a,b]=cutTs(w,CUT.s,CUT.w);if(b>a){const sw=subW(w,a,b);uid--;h+=`<path d="${wpath(sw)}" fill="none" stroke="#e53935" stroke-width="${Math.max(w.t,6/k)}" stroke-opacity=".8" pointer-events="none"/>`}}
-h+=gd;if(CH&&CH.cur){const a=CH.tool==='room'?CH.start:CH.last,c=CH.cur,col='#e65100',sw=2/k,L2=Math.hypot(c.x-a.x,c.y-a.y);
+h+=gd;if(TPREV&&TPREV.plan&&!TPREV.plan.err){const o=TPREV.o,P2=TPREV.plan,col='#e53935';
+if(TOOL==='trim'){const a=P2.t0,b=P2.t1,x1=o.x1+(o.x2-o.x1)*a,y1=o.y1+(o.y2-o.y1)*a,x2=o.x1+(o.x2-o.x1)*b,y2=o.y1+(o.y2-o.y1)*b;h+=`<g pointer-events="none"><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${Math.max(o.t||0,5/k)}" stroke-opacity=".7"/><text x="${(x1+x2)/2}" y="${(y1+y2)/2-fz(12)}" text-anchor="middle" font-size="${fz(13)}" font-weight="700" fill="${col}" stroke="#fff" stroke-width="${3/k}" paint-order="stroke">Trim ${fmtL(Math.hypot(x2-x1,y2-y1))}</text></g>`}
+else{const ex=P2.end?o.x2:o.x1,ey=P2.end?o.y2:o.y1;h+=`<g pointer-events="none"><line x1="${ex}" y1="${ey}" x2="${P2.x}" y2="${P2.y}" stroke="#1e88e5" stroke-width="${Math.max(o.t||0,5/k)}" stroke-opacity=".45" stroke-dasharray="${6/k} ${4/k}"/><text x="${(ex+P2.x)/2}" y="${(ey+P2.y)/2-fz(12)}" text-anchor="middle" font-size="${fz(13)}" font-weight="700" fill="#1e88e5" stroke="#fff" stroke-width="${3/k}" paint-order="stroke">Extend ${fmtL(Math.hypot(P2.x-ex,P2.y-ey))}</text></g>`}}
+if(CH&&CH.cur){const a=CH.tool==='room'?CH.start:CH.last,c=CH.cur,col='#e65100',sw=2/k,L2=Math.hypot(c.x-a.x,c.y-a.y);
 if(CH.tool==='room'){const x=Math.min(a.x,c.x),y=Math.min(a.y,c.y),w=Math.abs(c.x-a.x),hh=Math.abs(c.y-a.y);h+=`<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="${col}" fill-opacity=".06" stroke="${col}" stroke-width="${sw}" stroke-dasharray="${6/k} ${4/k}" pointer-events="none"/><text x="${c.x+fz(12)}" y="${c.y+fz(18)}" font-size="${fz(13)}" font-weight="700" fill="${col}" stroke="#fff" stroke-width="${3/k}" paint-order="stroke" pointer-events="none">${fmtL(w)} \u00d7 ${fmtL(hh)} inside</text>`}
 else h+=`<g pointer-events="none"><line x1="${a.x}" y1="${a.y}" x2="${c.x}" y2="${c.y}" stroke="${col}" stroke-width="${CH.tool==='wall'||CH.tool==='arc'?Math.max(S.wt,sw):sw}" stroke-opacity="${CH.tool==='wall'||CH.tool==='arc'?.35:1}" stroke-dasharray="${CH.tool==='wall'||CH.tool==='arc'?'none':`${6/k} ${4/k}`}"/><circle cx="${a.x}" cy="${a.y}" r="${fz(4)}" fill="${col}"/><text x="${c.x+fz(12)}" y="${c.y+fz(18)}" font-size="${fz(13)}" font-weight="700" fill="${col}" stroke="#fff" stroke-width="${3/k}" paint-order="stroke">${fmtL(L2)} &lt; ${angOf(a,c)}\u00b0</text></g>`;
 if(SNAPPT){const q=SNAPPT,r0=fz(6);h+=`<g pointer-events="none"><rect x="${q.x-r0}" y="${q.y-r0}" width="${2*r0}" height="${2*r0}" fill="none" stroke="#00a152" stroke-width="${2/k}"/><text x="${q.x+fz(9)}" y="${q.y-fz(9)}" font-size="${fz(11)}" font-weight="700" fill="#00a152" stroke="#fff" stroke-width="${3/k}" paint-order="stroke">${q.kind}</text></g>`}}
@@ -826,14 +852,14 @@ function render(){const vb=vbox(),k=CAM.z;svg.setAttribute('viewBox',`${vb.x} ${
 svg.innerHTML=scene(PS,k,{vb,hl:hlFor()})+overlay(k);
 $('compass').innerHTML=`<circle r="27" fill="var(--paper)" stroke="var(--line)" stroke-width="2"/><g transform="rotate(${S.north})"><path d="M0-21L7 0H-7Z" fill="var(--kum)"/><path d="M0 21L7 0H-7Z" fill="var(--soft)"/><text y="-23" text-anchor="middle" font-size="11" font-weight="700" fill="var(--kum)">N</text></g>`;
 const nice=[.5,1,2,5,10,20,50,100].find(v=>v*k>=70)||100;$('sbar').querySelector('div').style.width=nice*k+'px';$('sbar').querySelector('span').textContent=fmtL(nice);
-svg.classList.toggle('pan',TOOL==='pan');svg.classList.toggle('draw',['room','wall','dim','measure','text','erase','arc','line'].includes(TOOL));status()}
+svg.classList.toggle('pan',TOOL==='pan');svg.classList.toggle('draw',['room','wall','dim','measure','text','erase','arc','line','trim','extend'].includes(TOOL));status()}
 function status(){const o=SEL&&obj(SEL);let s=`<span>Zoom <b>${Math.round(CAM.z/18*100)}%</b></span>`;
 if(CUR)s+=`<span>Cursor <b>${fmtL(CUR.x)}, ${fmtL(CUR.y)}</b></span>`;
 if(o&&SEL.t==='room'){const z=sizes(o);s+=`<span>${esc(o.label)} inside <b>${fmtL(z.i.w)} \u00d7 ${fmtL(z.i.h)}</b>, centre ${fmtL(z.c.w)} \u00d7 ${fmtL(z.c.h)}, outside ${fmtL(z.o.w)} \u00d7 ${fmtL(z.o.h)}</span>`}
 if(o&&SEL.t==='furn')s+=`<span>${esc(o.label||FT[o.k].l)} <b>${fmtL(o.w)} \u00d7 ${fmtL(o.h)}, ${o.rot||0}\u00b0</b></span>`;
 if(o&&(SEL.t==='wall'||SEL.t==='dim'||SEL.t==='line'))s+=`<span>Length <b>${fmtL(wlen(o))}</b></span>`;
 if(M)s+=`<span>Measured <b>${fmtL(Math.hypot(M.x2-M.x1,M.y2-M.y1))}</b></span>`;
-const tips={select:'Drag to move. Doors and windows snap into walls (hold Alt to place freely). Drag empty space to pan. Pinch or wheel to zoom.',pan:'Drag to move around the drawing.',room:'Drag a rectangle to draw a room.',wall:'Click point to point to draw joined walls, or drag one wall. Type lengths in the command line. Enter ends, C closes, Alt for any angle.',dim:'Drag between two points to add a dimension.',measure:'Drag between two points to measure.',text:'Tap where the note should go.',erase:'Drag along a wall to cut out exactly that part, or tap a wall to type the opening size. Tapping furniture or notes deletes them.',line:'Drag from point to point to run a pipe or wire; pick its type next to the tool. Ends snap to walls and other runs.',arc:'Drag from one end of the curved wall to the other, then drag the white diamond to set the curve.'};
+const tips={select:'Drag to move. Doors and windows snap into walls (hold Alt to place freely). Drag empty space to pan. Pinch or wheel to zoom.',pan:'Drag to move around the drawing.',room:'Drag a rectangle to draw a room.',wall:'Click point to point to draw joined walls, or drag one wall. Type lengths in the command line. Enter ends, C closes, Alt for any angle.',dim:'Drag between two points to add a dimension.',measure:'Drag between two points to measure.',text:'Tap where the note should go.',erase:'Drag along a wall to cut out exactly that part, or tap a wall to type the opening size. Tapping furniture or notes deletes them.',trim:'Point at a wall or pipe: the red part is cut back to the walls it crosses. Click to trim.',extend:'Point near the end of a wall or pipe: the dashed part shows where it will run. Click to extend.',line:'Drag from point to point to run a pipe or wire; pick its type next to the tool. Ends snap to walls and other runs.',arc:'Drag from one end of the curved wall to the other, then drag the white diamond to set the curve.'};
 s+=`<span>${tips[TOOL]}</span>`;$('status').innerHTML=s}
 
 // ---------- history ----------
@@ -867,6 +893,8 @@ if(t==='room'){const r=S.rooms.find(o=>o.id===id);if(r&&!r.nowall){push();const 
 toast('This room\u2019s walls are separate pieces: drag along a wall to cut it. To delete the room\u2019s floor, tap Delete in Properties.');return}
 if(t==='h'||t==='photo')return;push();SEL={t,id};delSel();return}
 if(CH&&CH.tool===TOOL){chainSeg(chainPt(p,e));SNAPPT=null;return}
+if(TOOL==='trim'||TOOL==='extend'){const i=key?key.indexOf(':'):-1,t=key?key.slice(0,i):'',o=key&&key.startsWith('h:')&&SEL&&(SEL.t==='wall'||SEL.t==='line')?obj(SEL):t==='wall'?S.walls.find(w=>w.id===key.slice(i+1)):t==='line'?(S.lines||[]).find(l=>l.id===key.slice(i+1)):null;
+if(!o){act={k:'pan',sx:e.clientX,sy:e.clientY,cam0:{...CAM}};return}TOOL==='trim'?doTrim(o,p):doExtend(o,p);TPREV=null;return}
 const sp0={x:snap(p.x),y:snap(p.y)},os0=endSnap(p.x,p.y),sp=SNAPPT?{x:os0.x,y:os0.y}:sp0;
 if(TOOL==='room'){const r={id:nid('r'),type:'living',label:'Room',x:sp.x,y:sp.y,w:0,h:0};S.rooms.push(r);act={k:'create',t:'room',o:r,p0:sp,before};SEL={t:'room',id:r.id}}
 else if(TOOL==='wall'||TOOL==='arc'){const w={id:nid('w'),x1:sp.x,y1:sp.y,x2:sp.x,y2:sp.y,t:S.wt,type:S.wtype||'brick9',bulge:0};S.walls.push(w);act={k:'create',t:'wall',arc:TOOL==='arc',o:w,before};SEL={t:'wall',id:w.id}}
@@ -876,7 +904,10 @@ else if(TOOL==='measure'){M={x1:sp.x,y1:sp.y,x2:sp.x,y2:sp.y};act={k:'measure'}}
 else if(TOOL==='text'){push();const t={id:nid('t'),x:sp.x,y:sp.y,t:'Note',s:1};S.texts.push(t);SEL={t:'text',id:t.id};setTool('select');tab('props');update();const i=$('pr-text');if(i){i.focus();i.select()}return}
 update({panel:false})});
 svg.addEventListener('pointermove',e=>{if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});const p=toW(e);CUR=p;
-if(!act){if(CH){CH.cur=chainPt(p,e);render()}status();return}
+if(!act){if(CH){CH.cur=chainPt(p,e);render()}
+if(TOOL==='trim'||TOOL==='extend'){const tg=e.target.closest('[data-k]'),key=tg&&tg.dataset.k,i=key?key.indexOf(':'):-1,t=key?key.slice(0,i):'',o=t==='wall'?S.walls.find(w=>w.id===key.slice(i+1)):t==='line'?(S.lines||[]).find(l=>l.id===key.slice(i+1)):null;
+const np=o?(TOOL==='trim'?{o,plan:trimPlan(o,p)}:{o,plan:extendPlan(o,p)}):null;if(JSON.stringify(np&&[np.o.id,np.plan.t0,np.plan.t1,np.plan.x,np.plan.y])!==JSON.stringify(TPREV&&[TPREV.o.id,TPREV.plan.t0,TPREV.plan.t1,TPREV.plan.x,TPREV.plan.y])){TPREV=np;render()}}
+status();return}
 if(act.k==='pinch'){if(ptrs.size<2)return;const[a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y),c={x:(a.x+b.x)/2,y:(a.y+b.y)/2},r=svg.getBoundingClientRect();
 const z=Math.min(300,Math.max(1.5,act.z0*d/act.d0)),wx=act.cam0.x+(act.c0.x-r.left-r.width/2)/act.z0,wy=act.cam0.y+(act.c0.y-r.top-r.height/2)/act.z0;
 CAM.z=z;CAM.x=wx-(c.x-r.left-r.width/2)/z;CAM.y=wy-(c.y-r.top-r.height/2)/z;render();return}
@@ -916,7 +947,7 @@ const roObs=new ResizeObserver(()=>{if(S)render()});roObs.observe(svg);
 
 let tT=0;
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(tT);tT=setTimeout(()=>t.classList.remove('show'),2600)}
-function setTool(t){if(CH&&CH.tool!==t)CH=null;TOOL=t;document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));if(t!=='measure')M=null;render()}
+function setTool(t){TPREV=null;if(['trim','extend','erase'].includes(t))SEL=null;if(CH&&CH.tool!==t)CH=null;TOOL=t;document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));if(t!=='measure')M=null;render()}
 document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
 function tab(n){document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===n)));document.querySelectorAll('.pane').forEach(p=>p.hidden=p.id!=='p-'+n)}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));

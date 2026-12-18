@@ -86,10 +86,10 @@ footer{color:var(--soft);font-size:14px}
 <button id="undo" type="button">Undo</button>
 <label class="chk"><input id="ovl" type="checkbox" checked> Show Vastu zones</label>
 <button id="reset" type="button">Start blank</button>
-<button id="sample" type="button">Load example flat</button>
+<button id="sample" type="button">Load my flat sketch</button>
 </div>
 <svg id="plan" viewBox="0 0 640 460" aria-label="Flat sketch with Vastu zones"></svg>
-<p class="hint" id="planhint">The example 2BHK is a sample to edit. Your sketch is saved in this browser.</p>
+<p class="hint" id="planhint">Starting sketch of your 2BHK (west-facing main door, living room first). Room positions other than the living room are a guess: drag them to match your flat. Your changes are saved in this browser.</p>
 </div>
 </div>
 
@@ -176,7 +176,7 @@ utility:{l:'Utility / wash area',c:'#b0bec5',g:['NW','SE'],b:['NE'],t:'North-wes
 // items: mode zone = direction in flat; wall = which wall of its room; room = direction inside its room
 const IT={
 door:{l:'Main door',m:'zone',g:['N','NE','E'],b:['S','SW'],t:'Best in north, north-east or east. Keep it the biggest door, well lit, no shoes in front.'},
-devghar:{l:'Devghar',m:'zone',g:['NE'],b:['S','SW','SE','C'],t:'North-east corner is ideal, east or north next. Place idols so you face east while praying; not on a toilet wall or under stairs.'},
+devghar:{l:'Devghar',m:'zone',g:['NE'],b:['S','SW','SE'],t:'North-east corner is ideal, east or north next. Place idols so you face east while praying; not on a toilet wall or under stairs.'},
 clock:{l:'Wall clock',m:'wall',g:['N','E'],b:['S','SW'],t:'Hang on a north or east wall. Not on the south wall or above a door. Keep it working, not stopped.'},
 mirror:{l:'Mirror',m:'wall',g:['N','E'],b:['S','W','SW'],t:'North or east wall. It should not face the bed.'},
 locker:{l:'Cash locker / tijori',m:'zone',g:['SW','S','W'],b:['NE','SE','C'],t:'Keep it against the south or west wall in the south-west, so its door opens towards north (Kubera).'},
@@ -197,26 +197,25 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 let uid=1;const nid=p=>p+(uid++);
 
 const SAMPLE=()=>({north:0,overlay:true,sel:null,rooms:[
-{id:'r1',type:'balcony',label:'Balcony',x:4,y:2,w:10,h:2},
-{id:'r2',type:'living',label:'Living room',x:4,y:4,w:10,h:8},
-{id:'r3',type:'bed',label:'Bedroom 2',x:14,y:2,w:8,h:7},
-{id:'r4',type:'pooja',label:'Devghar',x:22,y:2,w:5,h:4},
-{id:'r5',type:'toilet',label:'Toilet',x:22,y:6,w:5,h:5},
-{id:'r6',type:'dining',label:'Dining',x:14,y:9,w:8,h:5},
-{id:'r7',type:'master',label:'Master bedroom',x:4,y:12,w:10,h:9},
-{id:'r8',type:'toilet',label:'Bath',x:14,y:14,w:5,h:7},
-{id:'r9',type:'kitchen',label:'Kitchen',x:19,y:14,w:8,h:7},
-{id:'r10',type:'utility',label:'Wash',x:22,y:11,w:5,h:3}],
+{id:'r1',type:'kitchen',label:'Kitchen',x:4,y:2,w:8,h:6},
+{id:'r2',type:'dining',label:'Dining',x:12,y:2,w:7,h:6},
+{id:'r3',type:'bed',label:'Bedroom 2',x:19,y:2,w:9,h:8},
+{id:'r4',type:'living',label:'Living room',x:4,y:8,w:11,h:7},
+{id:'r5',type:'toilet',label:'Common toilet',x:22,y:10,w:6,h:4},
+{id:'r6',type:'master',label:'Master bedroom',x:4,y:15,w:12,h:6},
+{id:'r7',type:'toilet',label:'Attached bath',x:16,y:15,w:5,h:6},
+{id:'r8',type:'balcony',label:'Balcony',x:21,y:14,w:7,h:7}],
 items:[
-{id:'i1',k:'door',x:24.5,y:13.6},
-{id:'i2',k:'clock',x:9,y:4.5},
-{id:'i3',k:'devghar',x:24.5,y:3.8},
-{id:'i4',k:'bedhead',x:9,y:12.5},
-{id:'i5',k:'stove',x:25.5,y:18.5}]});
+{id:'i1',k:'door',x:4.6,y:11.5},
+{id:'i2',k:'clock',x:9.5,y:8.6},
+{id:'i3',k:'devghar',x:17.6,y:2.8},
+{id:'i4',k:'bedhead',x:10,y:20.3},
+{id:'i5',k:'locker',x:7,y:17.2},
+{id:'i6',k:'stove',x:9.6,y:6.2}]});
 const BLANK=()=>({north:0,overlay:true,sel:null,rooms:[{id:'r1',type:'living',label:'Living room',x:8,y:6,w:12,h:9}],items:[]});
 
 let S;const hist=[];
-const save=()=>{try{localStorage.setItem('vastu-plan-v1',JSON.stringify(S))}catch(e){}};
+const save=()=>{try{localStorage.setItem('vastu-plan-v2',JSON.stringify(S))}catch(e){}};
 const push=()=>{hist.push(JSON.stringify(S));if(hist.length>80)hist.shift();$('undo').disabled=false};
 
 function bbox(){const r=S.rooms;if(!r.length)return{x:4,y:2,w:24,h:19};
@@ -321,7 +320,7 @@ try{await navigator.clipboard.writeText(t);$('copied').textContent='Copied.'}cat
 addEventListener('claude:export',e=>e.detail.setRows('#rep',(S._rows||[]).map(r=>({'Room or item':r.n,'Where it is now':r.w,'Verdict':VT[r.v],'Advice':r.a}))));
 $('reft').innerHTML=REF.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
 
-function start(d){let s=d&&d.rooms?d:null;if(!s){try{s=JSON.parse(localStorage.getItem('vastu-plan-v1'))}catch(e){}}
+function start(d){let s=d&&d.rooms?d:null;if(!s){try{s=JSON.parse(localStorage.getItem('vastu-plan-v2'))}catch(e){}}
 S=s&&s.rooms?s:SAMPLE();S.sel=null;S.hl=null;uid=1+Math.max(0,...[...S.rooms,...S.items].map(o=>parseInt(o.id.slice(1))||0));
 $('undo').disabled=true;draw()}
 window.claude?.hot?.snapshot?.(()=>({...S,_rows:null}));

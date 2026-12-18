@@ -35,6 +35,13 @@ describe('flat H903, 9th floor, rebuilt from the drawing', () => {
     const door = f.items.find((i) => i.kind === 'mdoor')!;
     expect(door.x).toBeCloseTo(room('Passage / lobby').x - 0.375, 9);
   });
+  it('puts the balcony beside the living room on the south-east, level with its south wall', () => {
+    const l = room('Living room');
+    const b = room('Balcony');
+    expect(b.x).toBeCloseTo(l.x + l.w + 0.375, 9);
+    expect(b.y + b.h).toBeCloseTo(l.y + l.h, 9);
+    expect(judgeRoom({ rooms: f.rooms, north: 0 }, b)!.zone).toBe('SE');
+  });
   it('gives Vastu verdicts for every room', () => {
     for (const r of f.rooms) expect(judgeRoom({ rooms: f.rooms, north: 0 }, r)).not.toBeNull();
   });

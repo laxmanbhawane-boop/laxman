@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import {
-  arcOf, formatLength, judgeItem, judgeMarker, roomSizes, ROOM_RULES, wallCorners, wallOutline, type Dim, type Floor, type Pt, type Sel, type Snap, type Units,
+  arcOf, DIRS, formatArea, formatLength, judgeItem, judgeMarker, judgeRoom, planBox, roomSizes, ROOM_RULES, ZONE_NAME, type Zone, wallCorners, wallOutline, type Dim, type Floor, type Pt, type Sel, type Snap, type Units,
 } from '../geometry';
 import { FURNITURE, LINE_STYLES, MARKERS, safeColour, symbolMarkup, WALL_TYPES } from '../library';
 
@@ -29,6 +29,8 @@ interface Props {
   sizeMode: SizeMode;
   preview: Preview;
   cursor: string;
+  /** Show the Vastu direction grid and verdicts on rooms; show names on furniture. */
+  show: { vastu: boolean; labels: boolean };
   /** Pointer events in plan feet. `hit` is the object under the pointer, if any. */
   onDown: (p: Pt, hit: Hit | null, e: RPointerEvent) => void;
   onMove: (p: Pt, e: RPointerEvent) => void;
@@ -50,6 +52,41 @@ interface View {
 
 const PAL = { line: 'var(--sym-line)', paper: 'var(--bg)', wall: 'var(--wall)' };
 const VERDICT = { good: 'var(--good)', ok: 'var(--ok)', avoid: 'var(--bad)' };
+const VERDICT_NAME = { good: 'Good', ok: 'Acceptable', avoid: 'Avoid' };
+/** Tints for the eight directions, as in the prototype's Vastu grid. */
+const ZONE_TINT: Record<Exclude<Zone, 'C'>, string> = {
+  N: '#4f86e8', NE: '#2f9fd0', E: '#e8a92c', SE: '#ef6b45', S: '#de4d4d', SW: '#8d6e63', W: '#6f7f9e', NW: '#8e9aab',
+};
+
+/** The eight direction wedges and the centre square of a box, as zoneOf() divides it. */
+function zoneShapes(box: { x: number; y: number; w: number; h: number }, north: number) {
+  const cx = box.x + box.w / 2;
+  const cy = box.y + box.h / 2;
+  const P = (u: number, v: number) => `${cx + (u * box.w) / 2},${cy + (v * box.h) / 2}`;
+  // A point on the edge of the [-1,1] square in the direction of a drawing bearing.
+  const ray = (deg: number) => {
+    const r = (deg * Math.PI) / 180;
+    const u = Math.sin(r);
+    const v = -Math.cos(r);
+    const k = 1 / Math.max(Math.abs(u), Math.abs(v));
+    return [u * k, v * k] as const;
+  };
+  return DIRS.map((z, i) => {
+    const mid = north + i * 45;
+    const a = mid - 22.5;
+    const b = mid + 22.5;
+    const pts = [P(0, 0), P(...ray(a))];
+    // Corners of the square lie at bearings 45, 135, 225, 315.
+    for (const c of [45, 135, 225, 315]) {
+      let d = c;
+      while (d < a) d += 360;
+      if (d < b) pts.push(P(...ray(d)));
+    }
+    pts.push(P(...ray(b)));
+    const [lu, lv] = ray(mid);
+    return { z: z as Exclude<Zone, 'C'>, points: pts.join(' '), label: { x: cx + (lu * 0.78 * box.w) / 2, y: cy + (lv * 0.78 * box.h) / 2 } };
+  });
+}
 
 function bounds(f: Floor): { x0: number; y0: number; x1: number; y1: number } | null {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -71,7 +108,7 @@ function bounds(f: Floor): { x0: number; y0: number; x1: number; y1: number } | 
 }
 
 export const PlanView = forwardRef<PlanViewHandle, Props>(function PlanView(props, ref) {
-  const { floor, units, north, selected, sizeMode, preview, cursor, onDown, onMove, onUp } = props;
+  const { floor, units, north, selected, sizeMode, preview, cursor, show, onDown, onMove, onUp } = props;
   const svg = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 800, h: 600 });
   const [view, setView] = useState<View>({ cx: 15, cy: 15, k: 20 });
@@ -193,6 +230,7 @@ export const PlanView = forwardRef<PlanViewHandle, Props>(function PlanView(prop
   const fs = (n: number) => n * px; // font size from screen pixels
   const sel = (t: Hit['t'], id: string) => selected?.t === t && selected.id === id;
   const ctx = { rooms: floor.rooms, north };
+  const box = planBox(floor.rooms);
 
   return (
     <svg
@@ -211,8 +249,28 @@ export const PlanView = forwardRef<PlanViewHandle, Props>(function PlanView(prop
         <pattern id="grid1" width="1" height="1" patternUnits="userSpaceOnUse">
           <path d="M1 0H0V1" fill="none" stroke="var(--grid)" strokeWidth={px} />
         </pattern>
+        <pattern id="hatch-brick" width={0.4} height={0.4} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width={0.4} height={0.4} fill="#d9906f" />
+          <line x1={0} y1={0} x2={0} y2={0.4} stroke="#8d3b2b" strokeWidth={0.07} />
+        </pattern>
+        <pattern id="hatch-aac" width={0.4} height={0.4} patternUnits="userSpaceOnUse">
+          <rect width={0.4} height={0.4} fill="#e6dfcc" />
+          <circle cx={0.2} cy={0.2} r={0.05} fill="#9b927e" />
+        </pattern>
       </defs>
       {view.k > 6 && <rect x={vb.x} y={vb.y} width={vb.w} height={vb.h} fill="url(#grid1)" pointerEvents="none" />}
+      {show.vastu && box && (
+        <g pointerEvents="none" className="zones">
+          {zoneShapes(box, north).map((s) => (
+            <polygon key={s.z} points={s.points} fill={ZONE_TINT[s.z]} fillOpacity={0.1} stroke={ZONE_TINT[s.z]} strokeOpacity={0.35} strokeWidth={px} strokeDasharray={`${4 * px} ${4 * px}`} />
+          ))}
+          <rect x={box.x + box.w / 3} y={box.y + box.h / 3} width={box.w / 3} height={box.h / 3} fill="#d4a017" fillOpacity={0.08} stroke="#b8860b" strokeWidth={1.5 * px} strokeDasharray={`${5 * px} ${4 * px}`} />
+          <text x={box.x + box.w / 2} y={box.y + box.h / 2} textAnchor="middle" fontSize={fs(11)} className="zone-c">Brahmasthan</text>
+          {zoneShapes(box, north).map((s) => (
+            <text key={s.z} x={s.label.x} y={s.label.y} textAnchor="middle" dominantBaseline="middle" fontSize={fs(16)} fill={ZONE_TINT[s.z]} className="zone-l">{s.z}</text>
+          ))}
+        </g>
+      )}
 
       {floor.rooms.map((r) => (
         <rect key={r.id} data-hit={`room:${r.id}`} x={r.x} y={r.y} width={r.w} height={r.h} fill={ROOM_RULES[r.type].colour} fillOpacity={0.5} className={sel('room', r.id) ? 'room sel' : 'room'} strokeWidth={2 * px} strokeDasharray={`${6 * px} ${4 * px}`} />
@@ -223,6 +281,7 @@ export const PlanView = forwardRef<PlanViewHandle, Props>(function PlanView(prop
           key={w.id}
           data-hit={`wall:${w.id}`}
           d={wallOutline(w)}
+          style={sel('wall', w.id) || preview.wallId === w.id ? undefined : w.type?.startsWith('brick') ? { fill: 'url(#hatch-brick)' } : w.type?.startsWith('aac') ? { fill: 'url(#hatch-aac)' } : undefined}
           className={`wall${sel('wall', w.id) ? ' sel' : ''}${preview.wallId === w.id ? ' target' : ''}${w.type && WALL_TYPES[w.type]?.cut === 'structural' ? ' rcc' : ''}`}
           strokeWidth={2 * px}
         />
@@ -266,16 +325,34 @@ export const PlanView = forwardRef<PlanViewHandle, Props>(function PlanView(prop
         );
       })}
 
+      {show.labels && floor.items.map((it) => {
+        const F = FURNITURE[it.kind];
+        if (!F || view.k < 9 || F.draw === 'door' || F.draw === 'ddoor') return null;
+        return (
+          <text key={it.id} x={it.x} y={it.y} textAnchor="middle" dominantBaseline="middle" fontSize={fs(10)} className="item-l" pointerEvents="none">
+            {it.label ?? F.label}
+          </text>
+        );
+      })}
+
       {floor.rooms.map((r) => {
         const s = roomSizes(r, floor.walls)[sizeMode];
         const f = Math.min(fs(13), r.w / 8, r.h / 3);
         if (f * view.k < 6) return null;
+        const v = show.vastu ? judgeRoom(ctx, r) : null;
+        const lines = v ? 3 : 2;
+        const y0 = r.y + r.h / 2 - ((lines - 1) * f * 1.15) / 2 + f * 0.35;
         return (
           <g key={r.id} className="label" style={{ fontSize: f }} pointerEvents="none">
-            <text x={r.x + r.w / 2} y={r.y + r.h / 2 - f * 0.15} textAnchor="middle">{r.label}</text>
-            <text x={r.x + r.w / 2} y={r.y + r.h / 2 + f * 1.1} textAnchor="middle" className="size">
-              {formatLength(s.w, units)} × {formatLength(s.h, units)}
+            <text x={r.x + r.w / 2} y={y0} textAnchor="middle">{r.label}</text>
+            <text x={r.x + r.w / 2} y={y0 + f * 1.15} textAnchor="middle" className="size">
+              {formatLength(s.w, units)} × {formatLength(s.h, units)} · {formatArea(r.w * r.h, units)}
             </text>
+            {v && (
+              <text x={r.x + r.w / 2} y={y0 + f * 2.3} textAnchor="middle" className="verdict" fill={VERDICT[v.verdict]} aria-label={`${ZONE_NAME[v.zone]}: ${VERDICT_NAME[v.verdict]}`}>
+                {v.zone} · {VERDICT_NAME[v.verdict]}
+              </text>
+            )}
           </g>
         );
       })}

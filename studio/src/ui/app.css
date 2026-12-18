@@ -210,3 +210,8 @@ dialog.ask p { margin: 0 0 1rem; }
 textarea { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 0.4rem 0.55rem; width: 100%; resize: vertical; }
 .big { font-size: 1.4rem; font-weight: 700; margin: 0 0 0.5rem; font-variant-numeric: tabular-nums; }
 .plan .note { paint-order: stroke; stroke: var(--bg); stroke-width: 0.18em; stroke-linejoin: round; }
+.plan .zone-l { font-weight: 800; opacity: 0.85; }
+.plan .zone-c { fill: #9a7400; font-weight: 600; }
+.plan .label .verdict { font-weight: 700; }
+.plan .label text { paint-order: stroke; stroke: var(--bg); stroke-width: 0.22em; stroke-linejoin: round; }
+.plan .item-l { fill: var(--ink); font-weight: 600; paint-order: stroke; stroke: var(--bg); stroke-width: 0.3em; stroke-linejoin: round; }

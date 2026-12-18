@@ -62,6 +62,7 @@ export function Editor({ store, project, onClose }: Props) {
   const [snap, setSnap] = useState<Snap | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const [cmd, setCmd] = useState('');
+  const [show, setShow] = useState({ vastu: true, labels: true });
 
   const undo = useRef<PlanDoc[]>([]);
   const redo = useRef<PlanDoc[]>([]);
@@ -498,6 +499,8 @@ export function Editor({ store, project, onClose }: Props) {
               ))}
             </div>
             <button type="button" className="tool" onClick={() => view.current?.fit()} title="Fit the floor in view (FIT)">Fit</button>
+            <button type="button" className={show.vastu ? 'tool on' : 'tool'} aria-pressed={show.vastu} title="Show the 8 directions, the Brahmasthan and each room's verdict" onClick={() => setShow((s) => ({ ...s, vastu: !s.vastu }))}>Vastu grid</button>
+            <button type="button" className={show.labels ? 'tool on' : 'tool'} aria-pressed={show.labels} title="Show furniture names" onClick={() => setShow((s) => ({ ...s, labels: !s.labels }))}>Labels</button>
           </div>
 
           <div className="floors" role="tablist" aria-label="Floors">
@@ -509,7 +512,7 @@ export function Editor({ store, project, onClose }: Props) {
           </div>
 
           <div className="plan-wrap">
-            <PlanView ref={view} floor={floor} units={units} north={doc.north} selected={sel} sizeMode={mode} preview={preview} cursor={cursorCss} onDown={onDown} onMove={onMove} onUp={onUp} />
+            <PlanView ref={view} floor={floor} units={units} north={doc.north} selected={sel} sizeMode={mode} preview={preview} cursor={cursorCss} show={show} onDown={onDown} onMove={onMove} onUp={onUp} />
           </div>
 
           <div className="cmdline">

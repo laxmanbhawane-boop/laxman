@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vastu flat planner</title>
-<meta name="claude:search" content="An interactive Vastu Shastra flat planner. Sketch your home roughly by dragging rooms on a grid, no measurements needed, set which way north is, and see the eight Vastu directions and the Brahmasthan centre over your plan. You can also add a photo of a floor plan and trace over it. Drop in items such as the wall clock, Devghar (pooja place), cash locker, bed and main door to see whether each sits in a good direction, with advice. Works like a simple floor-plan sketcher with a Vastu compass overlay.">
+<meta name="claude:search" content="An interactive Vastu Shastra flat planner. Sketch your home roughly by dragging rooms on a grid, no measurements needed, set which way north is, and see the eight Vastu directions and the Brahmasthan centre over your plan. You can also add a photo of a floor plan and trace over it. Add furniture and fittings such as sofas, beds, wardrobes, gas stove, sink, dining table, windows, walls and the Devghar, set room sizes in feet, and rotate pieces to see whether each sits in a good direction, with advice. Works like a simple floor-plan sketcher with a Vastu compass overlay.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Yatra+One&family=Mukta:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -51,6 +51,7 @@ input[type=range]{width:100%;accent-color:var(--kum);height:44px}
 .items{display:grid;gap:6px;margin:0;padding:0;list-style:none}
 .items li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding-bottom:6px}
 .items li:last-child{border:0}
+.sz{display:grid;grid-template-columns:1fr 1fr;gap:8px}.sz label{display:grid;gap:2px;font-size:14px;color:var(--soft)}.sz input{width:100%}
 .items small{display:block;color:var(--soft);font-size:13px;line-height:1.3}
 .v{font-weight:700}.v.good{color:var(--good)}.v.ok{color:var(--ok)}.v.bad{color:var(--bad)}
 .selbox{display:grid;gap:8px}
@@ -75,9 +76,9 @@ footer{color:var(--soft);font-size:14px}
 <h1>Vastu flat planner</h1>
 <p>No measurements needed. Sketch your flat roughly, tell it where north is, and every room and item gets its Vastu direction and advice.</p>
 <ol>
-<li><b>Draw:</b> optionally add a photo of your floor plan to trace over, then drag rooms to roughly where they are in your flat; pull the small corner square to resize. Add or remove rooms on the right.</li>
+<li><b>Draw:</b> set the room sizes in feet if you know them; optionally add a photo of your floor plan to trace over, then drag rooms to roughly where they are in your flat; pull the small corner square to resize. Add or remove rooms on the right.</li>
 <li><b>Set north:</b> pick which side of your drawing faces north, or type your phone compass reading.</li>
-<li><b>Place things:</b> add the clock, Devghar, locker, bed and others, and drag them to where you want them. Green is good, amber is acceptable, red is best avoided.</li>
+<li><b>Furnish:</b> add sofas, beds, cupboards, gas stove, tables, Devghar, windows, walls and more; rotate and resize them, and drag them to where you want them. Green is good, amber is acceptable, red is best avoided.</li>
 </ol>
 </div></header>
 
@@ -91,6 +92,7 @@ footer{color:var(--soft);font-size:14px}
 <button id="sample" type="button">Load my flat sketch</button>
 <label class="btn" for="photo">Add plan photo</label><input id="photo" type="file" accept="image/*" hidden>
 <button id="nophoto" type="button" hidden>Remove photo</button>
+<span style="display:inline-flex;gap:8px;align-items:center"><label class="chk" for="scale">1 grid square =</label><input id="scale" type="number" min="0.25" step="0.25" value="1.5" style="width:5.5em"><span>ft</span></span>
 </div>
 <svg id="plan" viewBox="0 0 640 460" aria-label="Flat sketch with Vastu zones"></svg>
 <p class="hint" id="planhint">Starting sketch of your 2BHK (west-facing main door, living room first). Room positions other than the living room are a guess: drag them to match your flat. Your changes are saved in this browser.</p>
@@ -126,7 +128,16 @@ footer{color:var(--soft);font-size:14px}
 </section>
 
 <section>
-<h2>Place items</h2>
+<h2>Add furniture and fittings</h2>
+<div class="row">
+<select id="ftype" aria-label="Furniture or fitting"></select>
+<button id="fadd" class="pri" type="button">Add</button>
+</div>
+<p class="hint">It appears in the middle of the plan. Drag it into place, then tap it to rotate it, set its size in feet, rename it or copy it. For anything not listed, use Custom item.</p>
+</section>
+
+<section>
+<h2>Quick markers</h2>
 <ul class="items" id="items"></ul>
 </section>
 </aside>
@@ -142,7 +153,7 @@ footer{color:var(--soft);font-size:14px}
 <section class="band ref"><div class="wrap">
 <h2>The eight directions at a glance</h2>
 <div class="scroll"><table class="stack"><thead><tr><th>Direction</th><th>Element and ruler</th><th>Best used for</th><th>Keep away</th></tr></thead><tbody id="reft"></tbody></table></div>
-<footer><p>Vastu is traditional guidance, and practitioners differ on details. Use this as a rough guide; for structural changes consult a Vastu consultant on site. The direction of a room is read from its centre; for wall items (clock, mirror, bed head, desk) it is the wall it is closest to.</p></footer>
+<footer><p>Vastu is traditional guidance, and practitioners differ on details. Use this as a rough guide; for structural changes consult a Vastu consultant on site. The direction of a room is read from its centre; for wall items (clock, mirror) it is the wall it is closest to. Furniture is checked for where it sits and which way it faces: the bed by where your head goes, the stove, desk and Devghar by which way you face while using them, the sofa and toilet seat by which way you face while sitting, and cupboards and lockers by which way their doors open.</p></footer>
 </div></section>
 
 <script>
@@ -194,6 +205,49 @@ tulsi:{l:'Tulsi / plants',m:'zone',g:['N','E','NE'],b:['SW','S'],t:'North, east 
 shoes:{l:'Shoe rack',m:'zone',g:['W','NW'],b:['NE','E'],t:'West or north-west, not right in front of the main door or near the Devghar.'},
 dustbin:{l:'Dustbin',m:'zone',g:['NW','W'],b:['NE','N','E'],t:'North-west or west. Never in the north-east.'}};
 
+// furniture: s=[width,length] in feet at rotation 0 (local top = back / head side); r=rules [mode,good,bad]
+// modes: zone (in flat), room (in its room), face (you face the local top), sit (you face away from the back), head (head towards top), open (doors open away from the back)
+const FT={
+sofa3:{g:'Living',l:'Sofa 3-seater',s:[7,3],d:'sofa',c:'#b08968',r:[['room',['S','SW','W'],['NE']],['sit',['N','E'],['S']]],t:'Heavy sofas go in the south or west part of the living room, so you sit facing north or east.'},
+sofa2:{g:'Living',l:'Sofa 2-seater',s:[5,3],d:'sofa',c:'#b08968',r:[['room',['S','SW','W'],['NE']],['sit',['N','E'],['S']]],t:'South or west part of the room, sitting facing north or east.'},
+lsofa:{g:'Living',l:'L-shaped sofa',s:[8,6],d:'lsofa',c:'#b08968',r:[['room',['S','SW','W'],['NE']],['sit',['N','E'],['S']]],t:'Keep the L-sofa in the south-west corner of the living room, facing north or east.'},
+arm:{g:'Living',l:'Armchair',s:[2.8,2.8],d:'sofa',c:'#c49a6c',r:[['sit',['N','E'],['S']]],t:'Sit facing north or east.'},
+ctable:{g:'Living',l:'Coffee table',s:[4,2],d:'box',c:'#d9b38c',r:[],t:'Keep it light, not cluttered.'},
+tv:{g:'Living',l:'TV unit',s:[6,1.5],d:'tv',c:'#8d6e63',r:[['room',['SE','E','S'],['NE','SW']]],t:'Put the TV on the south-east or east side of the living room.'},
+shoe:{g:'Living',l:'Shoe rack',s:[3,1.2],d:'ward',c:'#a1887f',r:[['zone',['W','NW'],['NE','E']]],t:'West or north-west, not right in front of the main door or near the Devghar. Keep it closed.'},
+book:{g:'Living',l:'Bookshelf',s:[3,1.2],d:'ward',c:'#a47551',r:[['room',['S','W','SW'],['NE']]],t:'Heavy shelves against the south or west walls.'},
+dine4:{g:'Dining',l:'Dining table (4)',s:[4.5,4.5],d:'table',c:'#c69c6d',r:[['zone',['W','E','N'],[]]],t:'Dining in the west or east; sit facing east or north. Square or rectangular tables are best.'},
+dine6:{g:'Dining',l:'Dining table (6)',s:[6.5,4.5],d:'table',c:'#c69c6d',r:[['zone',['W','E','N'],[]]],t:'Dining in the west or east; sit facing east or north.'},
+dbed:{g:'Bedroom',l:'Double bed',s:[5,6.5],d:'bed',c:'#9fb4d9',r:[['room',['SW','S','W'],['NE','C']],['head',['S','E'],['N']]],t:'Bed in the south-west of the room with your head towards south or east. Never head towards north. Avoid a beam above the bed.'},
+sbed:{g:'Bedroom',l:'Single bed',s:[3,6.5],d:'bed',c:'#a9c7e8',r:[['room',['SW','S','W','NW'],['NE','C']],['head',['S','E'],['N']]],t:'Head towards south or east; never north. Children study well with head towards east.'},
+ward:{g:'Bedroom',l:'Wardrobe / cupboard',s:[6,2],d:'ward',c:'#a47551',r:[['room',['SW','S','W'],['NE','C']],['open',['N','E'],['S']]],t:'Heavy cupboards against the south or west wall, doors opening towards north or east.'},
+dress:{g:'Bedroom',l:'Dressing table / mirror',s:[3,1.5],d:'box',c:'#d7ccc8',r:[['face',['N','E'],['S','W']]],t:'Mirror on the north or east wall, so you face north or east. It should not reflect the bed.'},
+desk:{g:'Bedroom',l:'Study desk',s:[4,2],d:'box',c:'#bcaaa4',r:[['face',['E','N','NE'],['S','SW']]],t:'Sit facing east or north while studying or working.'},
+locker:{g:'Bedroom',l:'Cash locker / tijori',s:[2,2],d:'ward',c:'#78909c',r:[['zone',['SW','S','W'],['NE','SE','C']],['open',['N','E'],['S']]],t:'In the south-west, against the south or west wall, so it opens towards north (Kubera).'},
+platform:{g:'Kitchen',l:'Kitchen platform',s:[8,2],d:'box',c:'#cfc6bd',r:[],t:'The stove end should be in the south-east of the kitchen, the sink end in the north-east.'},
+stove:{g:'Kitchen',l:'Gas stove',s:[2.5,1.8],d:'stove',c:'#4e4e4e',r:[['room',['SE'],['NE','N','SW']],['face',['E'],['S']]],t:'South-east of the kitchen, so you face east while cooking. Keep it away from the sink and not right under a window.'},
+sink:{g:'Kitchen',l:'Kitchen sink',s:[2.5,1.8],d:'sink',c:'#b0bec5',r:[['room',['NE','N','E'],['SE','SW']]],t:'North-east of the kitchen, away from the stove (fire and water apart).'},
+fridge:{g:'Kitchen',l:'Fridge',s:[2.5,2.5],d:'fridge',c:'#eceff1',r:[['room',['SW','W','S','SE','NW'],['NE']]],t:'South-west, west or south of the kitchen; not in the north-east.'},
+store:{g:'Kitchen',l:'Store cabinet',s:[3,2],d:'ward',c:'#a1887f',r:[['room',['SW','S','W'],['NE']]],t:'Grain and heavy storage in the south-west or west.'},
+micro:{g:'Kitchen',l:'Microwave / oven',s:[2,1.5],d:'box',c:'#757575',r:[['room',['SE','S'],['NE']]],t:'Electric appliances in the south-east.'},
+purifier:{g:'Kitchen',l:'Water purifier',s:[1.2,1],d:'box',c:'#4fc3f7',r:[['zone',['N','NE','E'],['SE','S','SW']]],t:'North or north-east. Keep water away from the stove.'},
+wc:{g:'Bathroom',l:'Toilet seat (WC)',s:[1.5,2.3],d:'wc',c:'#f5f5f5',r:[['sit',['N','S'],['E','W']]],t:'Place the seat so you face north or south while using it, never east or west.'},
+basin:{g:'Bathroom',l:'Wash basin',s:[2,1.5],d:'sink',c:'#eceff1',r:[['room',['NE','N','E'],['SW']]],t:'North-east, north or east of the bathroom.'},
+shower:{g:'Bathroom',l:'Shower area',s:[3,3],d:'box',c:'#b3e5fc',r:[['room',['N','E','NE'],[]]],t:'North or east of the bathroom.'},
+wm:{g:'Bathroom',l:'Washing machine',s:[2,2],d:'box',c:'#cfd8dc',r:[['zone',['NW','SE'],['NE']]],t:'North-west or south-east.'},
+mandir:{g:'Pooja',l:'Devghar / mandir unit',s:[2.5,1.5],d:'mandir',c:'#f2c14e',r:[['zone',['NE','E','N'],['S','SW','SE']],['face',['E','N'],['S']]],t:'North-east part of the home; face east or north while praying. Not on a wall shared with a toilet, not under stairs, and better not in a bedroom.'},
+wall:{g:'Walls, doors and windows',l:'Wall',s:[6,0.5],d:'wall',c:'#3b2e2e',r:[],t:'Use it to split rooms or mark a passage.'},
+window:{g:'Walls, doors and windows',l:'Window',s:[4,0.5],d:'window',c:'#bfe3f5',r:[['zone',['N','E','NE'],['SW']]],t:'More and bigger windows in the north and east; fewer in the south and west.'},
+door:{g:'Walls, doors and windows',l:'Room door',s:[3,0.4],d:'door',c:'#fff',r:[],t:'Doors should open inwards and clockwise, without creaking.'},
+slide:{g:'Walls, doors and windows',l:'Sliding / balcony door',s:[6,0.5],d:'window',c:'#d7ecf7',r:[['zone',['N','E','NE'],['SW']]],t:'Balcony openings are best on the north or east.'},
+pillar:{g:'Walls, doors and windows',l:'Pillar / column',s:[1,1],d:'box',c:'#616161',r:[['zone',[],['C']]],t:'Avoid pillars in the centre (Brahmasthan).'},
+plant:{g:'Other',l:'Plant / Tulsi',s:[1.5,1.5],d:'plant',c:'#5aa469',r:[['zone',['N','E','NE'],['SW','S']]],t:'North, east or north-east, in sunlight. No thorny plants inside.'},
+aqua:{g:'Other',l:'Aquarium',s:[3,1.5],d:'box',c:'#4fc3f7',r:[['zone',['NE','N','E'],['S','SW','SE']]],t:'North-east, north or east of the living room.'},
+ac:{g:'Other',l:'AC / heater',s:[3,1],d:'box',c:'#e0e0e0',r:[['zone',['SE','NW','W','S'],['NE']]],t:'Electrical items lean to the south-east or north-west.'},
+panel:{g:'Other',l:'Inverter / electric panel',s:[1.5,1],d:'box',c:'#ffb74d',r:[['zone',['SE'],['NE']]],t:'South-east (fire zone); never in the north-east.'},
+custom:{g:'Other',l:'Custom item',s:[3,2],d:'box',c:'#cfd8dc',r:[],t:'Rename it and set its size to anything you need.'}};
+const HIDE=['devghar','bedhead','stove','tv','wardrobe','desk','shoes','locker','tulsi'];
+
 const U=20,GW=32,GH=23; // grid cells; viewBox 640x460
 const svg=document.getElementById('plan');
 const $=id=>document.getElementById(id);
@@ -209,15 +263,29 @@ const SAMPLE=()=>({north:0,overlay:true,sel:null,rooms:[
 {id:'r6',type:'master',label:'Master bedroom',x:4,y:15,w:12,h:6},
 {id:'r7',type:'toilet',label:'Attached bath',x:16,y:15,w:5,h:6},
 {id:'r8',type:'balcony',label:'Balcony',x:21,y:14,w:7,h:7}],
-items:[
+scale:1.5,items:[
 {id:'i1',k:'door',x:4.6,y:11.5},
-{id:'i2',k:'clock',x:9.5,y:8.6},
-{id:'i3',k:'devghar',x:17.6,y:2.8},
-{id:'i4',k:'bedhead',x:10,y:20.3},
-{id:'i5',k:'locker',x:7,y:17.2},
-{id:'i6',k:'stove',x:9.6,y:6.2},
-{id:'i7',k:'shoes',x:2.4,y:13.4}]});
-const BLANK=()=>({north:0,overlay:true,sel:null,rooms:[{id:'r1',type:'living',label:'Living room',x:8,y:6,w:12,h:9}],items:[]});
+{id:'i2',k:'clock',x:9.5,y:8.6}],
+furn:[
+{id:'f1',k:'sofa3',x:8,y:13.9,w:7,h:3,rot:180},
+{id:'f2',k:'tv',x:14.4,y:11.5,w:6,h:1.5,rot:90},
+{id:'f3',k:'dine4',x:15.5,y:5.2,w:4.5,h:4.5,rot:0},
+{id:'f4',k:'platform',x:11.33,y:5,w:8,h:2,rot:90},
+{id:'f5',k:'stove',x:11.4,y:6.6,w:2.5,h:1.8,rot:90},
+{id:'f6',k:'sink',x:11.4,y:3.3,w:2.5,h:1.8,rot:90},
+{id:'f7',k:'fridge',x:5,y:7.1,w:2.5,h:2.5,rot:180},
+{id:'f8',k:'mandir',x:18.5,y:3,w:2.5,h:1.5,rot:90},
+{id:'f9',k:'dbed',x:10,y:18.8,w:5,h:6.5,rot:180},
+{id:'f10',k:'ward',x:4.67,y:18.2,w:6,h:2,rot:270},
+{id:'f11',k:'locker',x:6.3,y:20.3,w:2,h:2,rot:180},
+{id:'f12',k:'dbed',x:25.8,y:6,w:5,h:6.5,rot:90},
+{id:'f13',k:'ward',x:19.67,y:7.5,w:6,h:2,rot:270},
+{id:'f14',k:'wc',x:26.8,y:10.8,w:1.5,h:2.3,rot:0},
+{id:'f15',k:'wc',x:20,y:15.8,w:1.5,h:2.3,rot:0},
+{id:'f16',k:'shoe',x:3.3,y:13.6,w:3,h:1.2,rot:270},
+{id:'f17',k:'window',x:24,y:2.17,w:4,h:0.5,rot:0},
+{id:'f18',k:'slide',x:24.5,y:20.83,w:6,h:0.5,rot:180}]});
+const BLANK=()=>({north:0,overlay:true,sel:null,rooms:[{id:'r1',type:'living',label:'Living room',x:8,y:6,w:12,h:9}],items:[],furn:[],scale:1.5});
 
 let S,IMG=null;const hist=[];try{IMG=localStorage.getItem('vastu-plan-img')}catch(e){}
 const save=()=>{try{localStorage.setItem('vastu-plan-v2',JSON.stringify(S))}catch(e){}};
@@ -240,18 +308,51 @@ const box=room||bbox();
 if(rule.m==='wall'){const d=wallDir(box,it.x,it.y);return{d,where:DN[d]+' wall'+(room?' of '+room.label:''),v:judge(rule,d)}}
 const d=dirIn(box,it.x,it.y);return{d,where:DN[d]+(room?' part of '+room.label:' of flat'),v:judge(rule,d)}}
 
+const fmt=v=>+(+v).toFixed(1);
+const dirOf=deg=>DIRS[Math.round((((deg-S.north)%360)+720)%360/45)%8];
+const RK={good:0,ok:1,bad:2};
+function evalFurn(f){const F=FT[f.k];if(!F||!F.r.length)return null;const room=roomAt(f.x,f.y);let v='good';const parts=[];
+for(const[m,g,b]of F.r){let d,t;
+if(m==='zone'){d=dirIn(bbox(),f.x,f.y);t=DN[d]+' of flat'}
+else if(m==='room'){d=dirIn(room||bbox(),f.x,f.y,false);t=DN[d]+' part of '+(room?room.label:'flat')}
+else{d=dirOf(f.rot+(m==='sit'||m==='open'?180:0));t={face:'you face ',sit:'you face ',head:'head towards ',open:'opens towards '}[m]+DN[d]}
+const j=judge({g,b},d);if(RK[j]>RK[v])v=j;parts.push(t)}
+const z=F.r.find(r=>r[0]==='zone');return{v,where:parts.join(', '),hl:z?z[1]:null}}
+function shape(k,W,H,c){const x=-W/2,y=-H/2,st='stroke="#3b2e2e" stroke-width="1"';
+const R=(a,b,w,h,f,ex='')=>`<rect x="${a}" y="${b}" width="${w}" height="${h}" fill="${f}" ${st} ${ex}/>`;
+const D=(a,b,w,h)=>`<rect x="${a}" y="${b}" width="${w}" height="${h}" fill="#000" fill-opacity=".18"/>`;
+const hit=`<rect x="${x-2}" y="${-Math.max(H,16)/2}" width="${W+4}" height="${Math.max(H,16)}" fill="transparent"/>`;
+const m=Math.min(W,H);
+switch(k){
+case'sofa':{let o=R(x,y,W,H,c)+D(x,y,W,H*.3)+D(x,y,W*.12,H)+D(-x-W*.12,y,W*.12,H);const n=Math.max(1,Math.round(W/H));for(let i=1;i<n;i++){const lx=x+W*.12+i*W*.76/n;o+=`<line x1="${lx}" y1="${y+H*.3}" x2="${lx}" y2="${-y}" stroke="#3b2e2e" stroke-opacity=".5"/>`}return hit+o}
+case'lsofa':return hit+R(x,y,W,H*.42,c)+R(x,y,W*.36,H,c)+D(x,y,W,H*.13)+D(x,y,W*.12,H);
+case'bed':{let o=R(x,y,W,H,'#f7f3ec')+D(x,y,W,H*.07);const n=W/H>.6?2:1,pw=W*.8/n;for(let i=0;i<n;i++)o+=R(x+W*.1+i*pw+2,y+H*.1,pw-4,H*.13,'#fff','rx="3"');return hit+o+R(x,y+H*.32,W,H*.68,c)}
+case'table':{const ci=m*.2,cs=ci*.8;let o='';const n=W>H*1.3?3:2;for(let i=0;i<n;i++){const cx=x+ci+(W-2*ci)*(i+.5)/n-cs/2;o+=R(cx,y+ci*.1,cs,cs,'#e8d5bf')+R(cx,-y-ci*.1-cs,cs,cs,'#e8d5bf')}return hit+o+R(x+ci,y+ci,W-2*ci,H-2*ci,c,'rx="2"')}
+case'stove':return hit+R(x,y,W,H,c,'rx="2"')+[-1,1].map(i=>`<circle cx="${i*W/4}" cy="0" r="${m*.25}" fill="none" stroke="#fff" stroke-width="1.5"/>`).join('');
+case'sink':return hit+R(x,y,W,H,c)+`<rect x="${x+W*.15}" y="${y+H*.3}" width="${W*.7}" height="${H*.6}" rx="${m*.2}" fill="#e3f2fd" stroke="#607d8b"/><circle cx="0" cy="${y+H*.15}" r="${m*.06}" fill="#607d8b"/>`;
+case'wc':return hit+R(x,y,W,H*.28,c,'rx="2"')+`<ellipse cx="0" cy="${y+H*.62}" rx="${W*.42}" ry="${H*.34}" fill="${c}" ${st}/>`;
+case'door':return`<rect x="${x}" y="${-W}" width="${W}" height="${W}" fill="transparent"/><rect x="${x}" y="${y}" width="${W}" height="${H}" fill="var(--paper)"/><path d="M${x} 0V${-W}A${W} ${W} 0 0 1 ${-x} 0" fill="none" stroke="#3b2e2e" stroke-width="1.2"/>`;
+case'window':return hit+R(x,y,W,H,c)+`<line x1="${x}" y1="0" x2="${-x}" y2="0" stroke="#3b2e2e"/>`;
+case'wall':return hit+R(x,y,W,H,c);
+case'ward':return hit+R(x,y,W,H,c)+D(x,y,W,H*.15)+`<line x1="0" y1="${y}" x2="0" y2="${-y}" stroke="#3b2e2e"/><circle cx="-3" cy="${-y-H*.2}" r="1.5" fill="#fff"/><circle cx="3" cy="${-y-H*.2}" r="1.5" fill="#fff"/>`;
+case'mandir':return hit+R(x,y,W,H,c)+`<path d="M${x+W*.25} ${-y}V${y+H*.5}Q0 ${y-H*.1} ${-x-W*.25} ${y+H*.5}V${-y}" fill="#fff" fill-opacity=".55" stroke="#8a1c2b"/>`;
+case'plant':return`<circle r="${m/2}" fill="${c}" ${st}/><circle r="${m*.22}" fill="#2f7d45"/>`;
+case'tv':return hit+R(x,y,W,H,c)+R(x+W*.08,y,W*.84,H*.3,'#1e1e1e');
+case'fridge':return hit+R(x,y,W,H,c,'rx="2"')+D(x,y,W,H*.12)+`<line x1="${x+W*.15}" y1="${-y-H*.15}" x2="${-x-W*.15}" y2="${-y-H*.15}" stroke="#3b2e2e"/>`;
+default:return hit+R(x,y,W,H,c,'rx="2"')}}
 function rayPt(box,ang,s){const a=ang*Math.PI/180;return[(box.x+box.w/2+Math.sin(a)*box.w/2*s)*U,(box.y+box.h/2-Math.cos(a)*box.h/2*s)*U]}
 function draw(p=true){
-const b=bbox();let h='';
+const b=bbox();let h='',L='';
 h+=`<defs><pattern id="gp" width="${U}" height="${U}" patternUnits="userSpaceOnUse"><path d="M${U} 0H0V${U}" fill="none" stroke="var(--grid)" stroke-width="1"/></pattern><clipPath id="fc"><rect x="${b.x*U}" y="${b.y*U}" width="${b.w*U}" height="${b.h*U}"/></clipPath></defs>`;
 h+=`<rect width="640" height="460" fill="url(#gp)"/>`;
 if(IMG)h+=`<image href="${IMG}" x="0" y="0" width="640" height="460" preserveAspectRatio="xMidYMid meet" opacity=".7" pointer-events="none"/>`;
 h+=`<rect x="${b.x*U-3}" y="${b.y*U-3}" width="${b.w*U+6}" height="${b.h*U+6}" fill="none" stroke="var(--ink)" stroke-width="3" rx="3"/>`;
 for(const r of S.rooms){const t=RT[r.type],e=evalRoom(r),sel=S.sel===r.id;
 h+=`<g data-r="${r.id}" style="cursor:move"><rect x="${r.x*U}" y="${r.y*U}" width="${r.w*U}" height="${r.h*U}" fill="${t.c}" fill-opacity="${IMG?.3:.55}" stroke="${sel?'var(--kum)':'var(--ink)'}" stroke-width="${sel?3:1.2}"/>`;
-const fs=Math.max(10,Math.min(14,r.w*U/9));
-h+=`<text x="${(r.x+r.w/2)*U}" y="${(r.y+r.h/2)*U}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="var(--ink)" pointer-events="none">${esc(r.label)}</text>`;
-if(r.h>=3)h+=`<text x="${(r.x+r.w/2)*U}" y="${(r.y+r.h/2)*U+fs+2}" text-anchor="middle" font-size="${fs-1}" fill="var(--${e.v})" font-weight="700" pointer-events="none">${e.d} \u00b7 ${VT[e.v]}</text>`;
+const fs=Math.max(10,Math.min(13,r.w*U/10)),tx=(r.x+.25)*U,ty=r.y*U+fs+3,hal='stroke="var(--paper)" stroke-width="3" paint-order="stroke" pointer-events="none"';
+L+=`<text x="${tx}" y="${ty}" font-size="${fs}" font-weight="700" fill="var(--ink)" ${hal}>${esc(r.label)}</text>`;
+if(r.h*U>=fs*3+8)L+=`<text x="${tx}" y="${ty+fs+1}" font-size="${fs-1.5}" fill="var(--soft)" ${hal}>${fmt(r.w*S.scale)} \u00d7 ${fmt(r.h*S.scale)} ft</text><text x="${tx}" y="${ty+2*fs}" font-size="${fs-1.5}" font-weight="700" fill="var(--${e.v})" ${hal}>${e.d} \u00b7 ${VT[e.v]}</text>`;
+else if(r.h>=2)L+=`<text x="${tx}" y="${ty+fs+1}" font-size="${fs-1.5}" font-weight="700" fill="var(--${e.v})" ${hal}>${e.d} \u00b7 ${VT[e.v]}</text>`;
 h+=`</g>`;
 if(sel)h+=`<rect data-h="${r.id}" x="${(r.x+r.w)*U-11}" y="${(r.y+r.h)*U-11}" width="16" height="16" rx="3" fill="var(--kum)" stroke="#fff" stroke-width="2" style="cursor:nwse-resize"/>`}
 if(S.overlay){h+=`<g clip-path="url(#fc)" pointer-events="none">`;
@@ -261,6 +362,13 @@ h+=`<rect x="${(b.x+b.w/3)*U}" y="${(b.y+b.h/3)*U}" width="${b.w/3*U}" height="$
 DIRS.forEach((d,i)=>{const a=(i*45+S.north)*Math.PI/180,s=.8/Math.max(Math.abs(Math.sin(a)),Math.abs(Math.cos(a)));const[x,y]=rayPt(b,i*45+S.north,s);
 h+=`<text x="${x}" y="${y+5}" text-anchor="middle" font-size="15" font-weight="700" fill="${TINT[d]}" stroke="var(--paper)" stroke-width="3" paint-order="stroke">${d}</text>`});
 h+=`<text x="${(b.x+b.w/2)*U}" y="${(b.y+b.h/2)*U-b.h/6*U+14}" text-anchor="middle" font-size="11" fill="var(--soft)">Brahmasthan</text></g>`}
+for(const f of S.furn){const F=FT[f.k];if(!F)continue;const W=f.w/S.scale*U,H=f.h/S.scale*U,e=evalFurn(f),sel=S.sel===f.id;
+h+=`<g data-f="${f.id}" style="cursor:move" transform="translate(${f.x*U},${f.y*U}) rotate(${f.rot})">${shape(F.d,W,H,F.c)}`;
+if(e)h+=`<circle cx="${W/2-4}" cy="${-H/2+4}" r="4" fill="var(--${e.v})" stroke="#fff" stroke-width="1.2"/>`;
+if(sel)h+=`<rect x="${-W/2-3}" y="${-H/2-3}" width="${W+6}" height="${H+6}" fill="none" stroke="var(--kum)" stroke-width="2" stroke-dasharray="5 3"/>`;
+h+='</g>';
+if(Math.max(W,H)>=40||sel)L+=`<text x="${f.x*U}" y="${f.y*U+4}" text-anchor="middle" font-size="10" font-weight="700" fill="#2a1d1d" stroke="#fff" stroke-width="3" paint-order="stroke" pointer-events="none">${esc(f.label||F.l)}</text>`}
+h+=L;
 for(const it of S.items){const e=evalItem(it),sel=S.sel===it.id,lab=IT[it.k].l,w=lab.length*6.4+22;
 h+=`<g data-i="${it.id}" style="cursor:grab" transform="translate(${it.x*U},${it.y*U})"><rect x="${-w/2}" y="-13" width="${w}" height="26" rx="13" fill="var(--paper)" stroke="var(--${e.v})" stroke-width="${sel?4:2.5}"/><circle cx="${-w/2+12}" cy="0" r="5" fill="var(--${e.v})"/><text x="${-w/2+21}" y="4.5" font-size="12" font-weight="700" fill="var(--ink)">${esc(lab)}</text></g>`}
 // compass
@@ -270,20 +378,27 @@ svg.innerHTML=h;if(p)panel();report();save()}
 function panel(){
 $('nang').value=S.north;$('nval').textContent=S.north+'\u00b0';
 document.querySelectorAll('[data-n]').forEach(bt=>bt.classList.toggle('on',+bt.dataset.n===S.north));
-$('ovl').checked=S.overlay;
-const r=S.rooms.find(o=>o.id===S.sel),it=S.items.find(o=>o.id===S.sel),box=$('sel');
-if(r){const e=evalRoom(r);box.innerHTML=`<label class="hint" for="slab">Name</label><input id="slab" type="text" value="${esc(r.label)}"><label class="hint" for="styp">Type</label><select id="styp">${Object.entries(RT).map(([k,v])=>`<option value="${k}"${k===r.type?' selected':''}>${v.l}</option>`).join('')}</select><div class="verdict"><span class="v ${e.v}">${VT[e.v]}</span> \u2014 ${esc(e.where)}<br><small>${RT[r.type].t}</small></div><button id="sdel" type="button">Remove room</button>`;
+$('ovl').checked=S.overlay;$('scale').value=S.scale;
+const r=S.rooms.find(o=>o.id===S.sel),it=S.items.find(o=>o.id===S.sel),f=S.furn.find(o=>o.id===S.sel),box=$('sel');
+if(r){const e=evalRoom(r);box.innerHTML=`<label class="hint" for="slab">Name</label><input id="slab" type="text" value="${esc(r.label)}"><div class="sz"><label>Width, left to right (ft)<input id="rw" type="number" min="1" step="0.5" value="${fmt(r.w*S.scale)}"></label><label>Length, top to bottom (ft)<input id="rl" type="number" min="1" step="0.5" value="${fmt(r.h*S.scale)}"></label></div><label class="hint" for="styp">Type</label><select id="styp">${Object.entries(RT).map(([k,v])=>`<option value="${k}"${k===r.type?' selected':''}>${v.l}</option>`).join('')}</select><div class="verdict"><span class="v ${e.v}">${VT[e.v]}</span> \u2014 ${esc(e.where)}<br><small>${RT[r.type].t}</small></div><button id="sdel" type="button">Remove room</button>`;
 $('slab').oninput=ev=>{r.label=ev.target.value;svgOnly()};$('slab').onfocus=()=>push();
-$('styp').onchange=ev=>{push();r.type=ev.target.value;draw()};$('sdel').onclick=()=>{push();S.rooms=S.rooms.filter(o=>o!==r);S.sel=null;draw()}}
+$('styp').onchange=ev=>{push();r.type=ev.target.value;draw()};
+const rs=(id,key)=>$(id).onchange=ev=>{const v=parseFloat(ev.target.value);if(!(v>0))return;push();r[key]=Math.max(1,Math.round(v/S.scale*4)/4);draw()};rs('rw','w');rs('rl','h');$('sdel').onclick=()=>{push();S.rooms=S.rooms.filter(o=>o!==r);S.sel=null;draw()}}
 else if(it){const e=evalItem(it),rule=IT[it.k];box.innerHTML=`<b>${rule.l}</b><div class="verdict"><span class="v ${e.v}">${VT[e.v]}</span> \u2014 ${esc(e.where)}<br><small>${rule.t}</small></div><p class="hint">Best: ${rule.g.map(d=>DN[d]).join(', ')}${rule.m==='wall'?' wall':rule.m==='room'?' part of the room':''}. Highlighted on the plan.</p><button id="sdel" type="button">Remove item</button>`;
 $('sdel').onclick=()=>{push();S.items=S.items.filter(o=>o!==it);S.sel=null;S.hl=null;draw()}}
+else if(f){const F=FT[f.k],e=evalFurn(f);box.innerHTML=`<label class="hint" for="flab">Name</label><input id="flab" type="text" value="${esc(f.label||F.l)}"><div class="sz"><label>Width (ft)<input id="fw" type="number" min="0.3" step="0.5" value="${f.w}"></label><label>Length (ft)<input id="fh" type="number" min="0.3" step="0.5" value="${f.h}"></label></div><div class="row"><button id="frot" type="button">Rotate 90\u00b0</button><button id="fdup" type="button">Copy</button></div>${e?`<div class="verdict"><span class="v ${e.v}">${VT[e.v]}</span> \u2014 ${esc(e.where)}<br><small>${F.t}</small></div>`:`<p class="hint">${F.t}</p>`}<button id="sdel" type="button">Remove</button>`;
+$('flab').oninput=ev=>{f.label=ev.target.value;svgOnly()};$('flab').onfocus=()=>push();
+const fs=(id,key)=>$(id).onchange=ev=>{const v=parseFloat(ev.target.value);if(!(v>0))return;push();f[key]=v;draw()};fs('fw','w');fs('fh','h');
+$('frot').onclick=()=>{push();f.rot=(f.rot+90)%360;draw()};
+$('fdup').onclick=()=>{push();const c={...f,id:nid('f'),x:f.x+1,y:f.y+1};S.furn.push(c);S.sel=c.id;draw()};
+$('sdel').onclick=()=>{push();S.furn=S.furn.filter(o=>o!==f);S.sel=null;S.hl=null;draw()}}
 else box.innerHTML='<p class="hint">Tap a room or an item on the plan to see its direction and advice.</p>';
-$('items').innerHTML=Object.entries(IT).map(([k,v])=>{const p=S.items.filter(o=>o.k===k);const e=p[0]&&evalItem(p[0]);
+$('items').innerHTML=Object.entries(IT).filter(([k])=>!HIDE.includes(k)).map(([k,v])=>{const p=S.items.filter(o=>o.k===k);const e=p[0]&&evalItem(p[0]);
 return`<li><div>${v.l}<small>${e?`<span class="v ${e.v}">${VT[e.v]}</span> \u00b7 ${esc(e.where)}`:'Best: '+v.g.map(d=>DN[d]).join(', ')+(v.m==='wall'?' wall':v.m==='room'?' of its room':'')}</small></div><button type="button" data-add="${k}">${p.length?'Add another':'Place'}</button></li>`}).join('')}
 function svgOnly(){draw(false)}
 
 function report(){
-const rows=[...S.rooms.map(r=>{const e=evalRoom(r);return{n:r.label,w:e.where,v:e.v,a:RT[r.type].t}}),...S.items.map(it=>{const e=evalItem(it);return{n:IT[it.k].l,w:e.where,v:e.v,a:IT[it.k].t}})];
+const rows=[...S.rooms.map(r=>{const e=evalRoom(r);return{n:r.label,w:e.where,v:e.v,a:RT[r.type].t}}),...S.items.map(it=>{const e=evalItem(it);return{n:IT[it.k].l,w:e.where,v:e.v,a:IT[it.k].t}}),...S.furn.map(f=>{const e=evalFurn(f);return e&&{n:f.label||FT[f.k].l,w:e.where,v:e.v,a:FT[f.k].t}}).filter(Boolean)];
 const order={bad:0,ok:1,good:2};rows.sort((a,b)=>order[a.v]-order[b.v]);
 const c=k=>rows.filter(r=>r.v===k).length;
 $('rtitle').textContent=c('bad')?`${c('bad')} thing${c('bad')>1?'s':''} to fix, ${c('good')} already well placed`:rows.length?'Everything sits in a good or acceptable direction':'Your Vastu check';
@@ -294,17 +409,18 @@ S._rows=rows}
 // pointer handling
 let drag=null;
 const pt=e=>{const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return{x:q.x/U,y:q.y/U}};
-svg.addEventListener('pointerdown',e=>{const t=e.target.closest('[data-r],[data-h],[data-i]');const p=pt(e);
+svg.addEventListener('pointerdown',e=>{const t=e.target.closest('[data-r],[data-h],[data-i],[data-f]');const p=pt(e);
 if(!t){S.sel=null;S.hl=null;draw();return}
 e.preventDefault();const before=JSON.stringify(S);
 if(t.dataset.h){const r=S.rooms.find(o=>o.id===t.dataset.h);drag={k:'h',o:r,before}}
 else if(t.dataset.r){const r=S.rooms.find(o=>o.id===t.dataset.r);S.sel=r.id;S.hl=null;drag={k:'r',o:r,dx:p.x-r.x,dy:p.y-r.y,before}}
+else if(t.dataset.f){const f=S.furn.find(o=>o.id===t.dataset.f);S.sel=f.id;S.hl=evalFurn(f)?.hl||null;drag={k:'i',o:f,dx:p.x-f.x,dy:p.y-f.y,before}}
 else{const it=S.items.find(o=>o.id===t.dataset.i);S.sel=it.id;S.hl=IT[it.k].m==='zone'?IT[it.k].g:null;drag={k:'i',o:it,dx:p.x-it.x,dy:p.y-it.y,before}}
 draw()});
 addEventListener('pointermove',e=>{if(!drag)return;const p=pt(e),o=drag.o,cl=(v,a,b)=>Math.max(a,Math.min(b,v));
 if(drag.k==='r'){o.x=cl(Math.round(p.x-drag.dx),0,GW-o.w);o.y=cl(Math.round(p.y-drag.dy),0,GH-o.h)}
 else if(drag.k==='h'){o.w=cl(Math.round(p.x-o.x),2,GW-o.x);o.h=cl(Math.round(p.y-o.y),2,GH-o.y)}
-else{o.x=cl(Math.round((p.x-drag.dx)*4)/4,1,GW-1);o.y=cl(Math.round((p.y-drag.dy)*4)/4,.7,GH-.7)}
+else{o.x=cl(Math.round((p.x-drag.dx)*8)/8,.3,GW-.3);o.y=cl(Math.round((p.y-drag.dy)*8)/8,.3,GH-.3)}
 draw()});
 addEventListener('pointerup',()=>{if(!drag)return;const b=drag.before;drag=null;const now=JSON.stringify({...S,sel:null,hl:null,_rows:null}),was=JSON.stringify({...JSON.parse(b),sel:null,hl:null,_rows:null});if(now!==was){hist.push(b);$('undo').disabled=false}});
 
@@ -314,13 +430,20 @@ $('nang').addEventListener('pointerdown',push);$('nang').addEventListener('keydo
 $('nang').oninput=e=>{S.north=+e.target.value;draw()};
 $('compgo').onclick=()=>{const v=parseFloat($('comp').value);if(isNaN(v))return;push();S.north=Math.round(((360-v)%360+360)%360);draw()};
 $('ovl').onchange=e=>{S.overlay=e.target.checked;draw()};
+const grp=[...new Set(Object.values(FT).map(v=>v.g))];
+$('ftype').innerHTML=grp.map(g=>`<optgroup label="${g}">${Object.entries(FT).filter(([,v])=>v.g===g).map(([k,v])=>`<option value="${k}">${v.l}</option>`).join('')}</optgroup>`).join('');
+$('fadd').onclick=()=>{push();const k=$('ftype').value,F=FT[k],b=bbox();const f={id:nid('f'),k,x:b.x+b.w/2,y:b.y+b.h/2,w:F.s[0],h:F.s[1],rot:0};S.furn.push(f);S.sel=f.id;S.hl=evalFurn(f)?.hl||null;draw();svg.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'})};
+$('scale').onchange=e=>{const v=parseFloat(e.target.value);if(!(v>0))return;push();S.scale=v;draw()};
 $('rtype').innerHTML=Object.entries(RT).map(([k,v])=>`<option value="${k}">${v.l}</option>`).join('');
 $('radd').onclick=()=>{push();const k=$('rtype').value,b=bbox();const r={id:nid('r'),type:k,label:RT[k].l,x:Math.min(GW-6,Math.round(b.x+b.w/2-3)),y:Math.min(GH-4,Math.round(b.y+b.h/2-2)),w:6,h:4};S.rooms.push(r);S.sel=r.id;draw()};
 $('items').onclick=e=>{const k=e.target.dataset?.add;if(!k)return;push();const b=bbox();const it={id:nid('i'),k,x:b.x+b.w/2,y:b.y+b.h/2};S.items.push(it);S.sel=it.id;S.hl=IT[k].m==='zone'?IT[k].g:null;draw();svg.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'})};
 $('undo').onclick=()=>{const p=hist.pop();if(!p)return;S=JSON.parse(p);$('undo').disabled=!hist.length;draw()};
 $('reset').onclick=()=>{push();S=BLANK();$('planhint').textContent='Drag the room, resize it from its corner, and add more rooms on the right.';draw()};
 $('sample').onclick=()=>{push();S=SAMPLE();draw()};
-addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='z'&&!/INPUT|SELECT/.test(document.activeElement.tagName)){e.preventDefault();$('undo').click()}});
+addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;
+if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();$('undo').click();return}
+const f=S.furn.find(o=>o.id===S.sel);if(f&&(e.key==='r'||e.key==='R')){$('frot')?.click()}
+if(S.sel&&(e.key==='Delete'||e.key==='Backspace')){e.preventDefault();$('sdel')?.click()}});
 $('copy').onclick=async()=>{const t=['Vastu check (north is '+S.north+'\u00b0 on the sketch)',...S._rows.map(r=>`- ${r.n}: ${r.w} \u2014 ${VT[r.v]}. ${r.a}`)].join('\n');
 try{await navigator.clipboard.writeText(t);$('copied').textContent='Copied.'}catch(err){$('copied').textContent='Copy was blocked by the browser.'}};
 addEventListener('claude:export',e=>e.detail.setRows('#rep',(S._rows||[]).map(r=>({'Room or item':r.n,'Where it is now':r.w,'Verdict':VT[r.v],'Advice':r.a}))));
@@ -331,7 +454,7 @@ $('nophoto').onclick=()=>{IMG=null;try{localStorage.removeItem('vastu-plan-img')
 $('reft').innerHTML=REF.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
 
 function start(d){let s=d&&d.rooms?d:null;if(!s){try{s=JSON.parse(localStorage.getItem('vastu-plan-v2'))}catch(e){}}
-S=s&&s.rooms?s:SAMPLE();S.sel=null;S.hl=null;uid=1+Math.max(0,...[...S.rooms,...S.items].map(o=>parseInt(o.id.slice(1))||0));
+S=s&&s.rooms?s:SAMPLE();S.furn=S.furn||[];S.scale=S.scale||1.5;S.sel=null;S.hl=null;uid=1+Math.max(0,...[...S.rooms,...S.items,...S.furn].map(o=>parseInt(o.id.slice(1))||0));
 $('undo').disabled=true;draw()}
 window.claude?.hot?.snapshot?.(()=>({...S,_rows:null}));
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??null);

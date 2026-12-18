@@ -37,6 +37,7 @@ label.chk{display:flex;gap:8px;align-items:center;min-height:40px;cursor:pointer
 label.chk input{width:20px;height:20px;accent-color:var(--kumd)}
 .app{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}
 @media(max-width:1000px){.app{grid-template-columns:minmax(0,1fr)}}
+.floors{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}.floors button{min-height:38px;font-size:14px}.floors button.on{background:#1c1f24;color:#fff;border-color:#1c1f24}.floors .add{border-style:dashed}
 .tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
 .tools .sep{width:1px;align-self:stretch;background:var(--line);margin:0 4px}
 .tools button svg{width:18px;height:18px;flex:none}
@@ -132,6 +133,7 @@ footer{color:var(--soft);font-size:14px}
 <button type="button" id="redo" title="Redo (Ctrl+Y)">Redo</button>
 <button type="button" id="del" title="Delete (Del)">Delete</button>
 </div>
+<div class="floors" id="floors" role="group" aria-label="Floors"></div>
 <div class="cw" id="cw">
 <svg id="plan" aria-label="Floor plan drawing"></svg>
 <svg class="compass" id="compass" viewBox="-30 -30 60 60" aria-hidden="true"></svg>
@@ -140,7 +142,7 @@ footer{color:var(--soft);font-size:14px}
 <div class="vsw" role="group" aria-label="View"><button type="button" data-view="2d" class="on">2D plan</button><button type="button" data-view="3d">3D view</button></div>
 <div id="v3" hidden><canvas id="c3"></canvas>
 <div class="v3bar"><button type="button" data-cam="3d" class="on">3D</button><button type="button" data-cam="top">Top</button><button type="button" data-cam="N">North elevation</button><button type="button" data-cam="E">East</button><button type="button" data-cam="S">South</button><button type="button" data-cam="W">West</button>
-<label class="chk"><input type="checkbox" id="v3cut"> Cutaway walls</label><label class="chk"><input type="checkbox" id="v3lab" checked> Labels</label><button type="button" id="v3png">Save image</button></div>
+<label class="chk"><input type="checkbox" id="v3cut"> Cutaway walls</label><label class="chk"><input type="checkbox" id="v3one"> This floor only</label><label class="chk"><input type="checkbox" id="v3roof"> Roof</label><label class="chk"><input type="checkbox" id="v3lab" checked> Labels</label><button type="button" id="v3png">Save image</button></div>
 <div class="v3msg" id="v3msg">Loading 3D…</div></div>
 <div class="toast" id="toast" role="status"></div>
 </div>
@@ -200,6 +202,7 @@ footer{color:var(--soft);font-size:14px}
 <div class="row"><button type="button" data-xf="mx">Mirror left ↔ right</button><button type="button" data-xf="my">Mirror top ↕ bottom</button></div>
 <div class="row"><button type="button" data-xf="r90">Turn 90° clockwise</button><button type="button" data-xf="r270">Turn 90° anticlockwise</button><button type="button" data-xf="r180">Turn 180°</button></div>
 <label class="chk"><input type="checkbox" id="xf-keep" checked> Keep the original in My plans first</label>
+<label class="chk"><input type="checkbox" id="xf-all" checked> Apply to every floor of the building</label>
 <h2>My plans in this browser</h2>
 <div class="row"><button type="button" id="pl-save">Save a copy of this plan</button></div>
 <ul class="items" id="plans"></ul>
@@ -421,7 +424,7 @@ const furnFill=f=>f.tex&&S.tex&&S.tex[f.tex]?`url(#ft-${f.id})`:(f.col||(f.mat&&
 // pick and shrink an image for textures
 function pickTex(cb){const i=$('texin');i.onchange=()=>{const f=i.files[0];i.value='';if(!f)return;const im=new Image();im.onload=()=>{const k=Math.min(1,320/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.max(1,im.width*k);c.height=Math.max(1,im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(im.src);
 const id='x'+Date.now().toString(36);S.tex=S.tex||{};S.tex[id]=c.toDataURL('image/jpeg',.8);cb(id)};im.src=URL.createObjectURL(f)};i.click()}
-const LAYERS=[['grid','Grid'],['photo','Plan photo'],['rooms','Rooms'],['floors','Floor finishes'],['labels','Room names and areas'],['autodims','Room dimensions'],['walls','Walls'],['hatch','Wall material hatching'],['furn','Furniture and fittings'],['dims','Dimension lines'],['text','Notes'],['zones','Vastu zones'],['marks','Vastu markers']];
+const LAYERS=[['grid','Grid'],['ghost','Show floor below faintly'],['photo','Plan photo'],['rooms','Rooms'],['floors','Floor finishes'],['labels','Room names and areas'],['autodims','Room dimensions'],['walls','Walls'],['hatch','Wall material hatching'],['furn','Furniture and fittings'],['dims','Dimension lines'],['text','Notes'],['zones','Vastu zones'],['marks','Vastu markers']];
 const SNAPS=[0,1/12,.25,.5,1];
 
 // ---------- state ----------
@@ -434,7 +437,7 @@ const CAM={x:20,y:16,z:18};
 function SAMPLE(){const q=1.5,R=(id,type,label,x,y,w,h)=>({id,type,label,x:x*q,y:y*q,w:w*q,h:h*q});
 const F=(id,k,x,y,w,h,rot)=>({id,k,label:FT[k].l,x:x*q,y:y*q,w,h,rot,flip:false});
 return{v:3,name:'Flat H903',flat:'H903',by:'',addr:'2BHK, main door facing west. Layout to be confirmed on site.',units:'ft',snap:.5,north:0,ceil:10,tile:2,waste:5,wt:.75,
-lay:{grid:1,photo:1,rooms:1,floors:1,labels:1,autodims:1,walls:1,hatch:1,furn:1,dims:1,text:1,zones:1,marks:1},photo:null,
+lay:{grid:1,ghost:1,photo:1,rooms:1,floors:1,labels:1,autodims:1,walls:1,hatch:1,furn:1,dims:1,text:1,zones:1,marks:1},photo:null,
 rooms:[R('r1','kitchen','Kitchen',4,2,8,6),R('r2','dining','Dining',12,2,7,6),R('r3','bed','Bedroom 2',19,2,9,8),R('r4','living','Living room',4,8,11,7),R('r5','toilet','Common toilet',22,10,6,4),R('r6','master','Master bedroom',4,15,12,6),R('r7','toilet','Attached bath',16,15,5,6),R('r8','balcony','Balcony',21,14,7,7),R('r9','passage','Passage',15,10,7,5)],
 walls:[],
 furn:[F('f1','sofa3',8,13.9,7,3,180),F('f2','tv',14.4,11.5,6,1.5,90),F('f3','dine4',15.5,5.2,4.5,4.5,0),F('f4','platform',11.33,5,8,2,90),F('f5','stove',11.4,6.6,2.5,1.8,90),F('f6','sink',11.4,3.3,2.5,1.8,90),F('f7','fridge',5,7.1,2.5,2.5,180),F('f8','mandir',18.5,3,2.5,1.5,90),F('f9','dbed',10,18.8,5,6.5,180),F('f10','ward',4.67,18.2,6,2,270),F('f11','locker',6.3,20.3,2,2,180),F('f12','dbed',25.8,6,5,6.5,90),F('f13','ward',19.67,7.5,6,2,270),F('f14','wc',26.8,10.8,1.5,2.3,0),F('f15','wc',20,15.8,1.5,2.3,0),F('f16','shoe',3.3,13.6,3,1.2,270),F('f17','window',24,2,4,.5,0),F('f18','slide',24.5,21,6,.5,180),F('f19','door',17,15,3,.5,180),F('f20','door',21,9,3,.5,90),F('f21','mdoor',4,11.5,3.5,.5,270)],
@@ -448,7 +451,10 @@ function migrate(o){const q=o.scale||1.5,b=SAMPLE();
 const n={...b,north:o.north||0,photo:null,rooms:(o.rooms||[]).map(r=>({...r,x:r.x*q,y:r.y*q,w:r.w*q,h:r.h*q})),walls:[],dims:[],texts:[],
 furn:(o.furn||[]).map(f=>({...f,x:f.x*q,y:f.y*q,flip:false})),marks:(o.items||[]).map(i=>({...i,x:i.x*q,y:i.y*q}))};
 if(IMG)n.photo={x:0,y:0,w:32*q,h:23*q,op:.6,lock:false};return n}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const LK=['rooms','walls','furn','dims','texts','marks'];
+function link(){if(!S.levels||!S.levels.length)S.levels=[{id:'L1',name:'Ground floor',fh:(S.ceil||10)+.5}];if(S.fi==null||!S.levels[S.fi])S.fi=0;const L=S.levels[S.fi];for(const k of LK)L[k]=S[k]}
+function useLevel(L){for(const k of LK){if(!Array.isArray(L[k]))L[k]=[];S[k]=L[k]}}
+const save=()=>{try{link();localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 
 // ---------- units ----------
 const U=()=>S.units;
@@ -646,6 +652,7 @@ if(L.grid&&!X.exp){const vb=X.vb,step=k>=7?1:k>=1.6?5:10,maj=step*5;let a='',b='
 for(let x=Math.floor(vb.x/step)*step;x<=vb.x+vb.w;x+=step){const s=`M${x} ${vb.y}V${vb.y+vb.h}`;Math.abs(x/maj-Math.round(x/maj))<1e-6?b+=s:a+=s}
 for(let y=Math.floor(vb.y/step)*step;y<=vb.y+vb.h;y+=step){const s=`M${vb.x} ${y}H${vb.x+vb.w}`;Math.abs(y/maj-Math.round(y/maj))<1e-6?b+=s:a+=s}
 h+=`<path d="${a}" stroke="${P.grid}" stroke-width="${1/k}" fill="none"/><path d="${b}" stroke="${P.gridb}" stroke-width="${1/k}" fill="none"/>`}
+if(L.ghost&&!X.exp&&S.levels&&S.fi>0){const G=S.levels[S.fi-1];h+=`<g opacity=".35" pointer-events="none" fill="none" stroke="${P.soft}" stroke-dasharray="${5/k} ${4/k}">`;for(const r of G.rooms||[])h+=`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" stroke-width="${1.5/k}"/>`;for(const w of G.walls||[])h+=`<path d="${wpath(w)}" stroke-width="${Math.max(w.t,2/k)}" stroke-dasharray="none" stroke-opacity=".5"/>`;h+='</g>'}
 if(L.photo&&S.photo&&IMG){const p=S.photo,pcx=p.x+p.w/2,pcy=p.y+p.h/2,sx=p.mx?-1:1,sy=p.my?-1:1;h+=`<image href="${IMG}" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" preserveAspectRatio="none" opacity="${p.op}" transform="rotate(${p.rot||0} ${pcx} ${pcy}) matrix(${sx} 0 0 ${sy} ${(1-sx)*pcx} ${(1-sy)*pcy})" ${X.exp?'':`data-k="photo:photo"`} ${p.lock&&!X.exp?'pointer-events="none"':''}/>`}
 if(L.rooms)for(const r of S.rooms){const t=RT[r.type]||RT.passage;h+=roomShape(r,`${X.exp?'':`data-k="room:${r.id}"`} fill="${L.floors?floorFill(r):(r.col||t.c)}" fill-opacity="${S.photo&&L.photo?.35:L.floors?.9:.42}"`)}
 if(L.zones&&fb){const cx=fb.x+fb.w/2,cy=fb.y+fb.h/2,rp=(a,s)=>{a=a*Math.PI/180;return[cx+Math.sin(a)*fb.w/2*s,cy-Math.cos(a)*fb.h/2*s]},cid=X.exp?'fce':'fc';
@@ -715,14 +722,14 @@ const tips={select:'Drag to move. Doors and windows snap into walls (hold Alt to
 s+=`<span>${tips[TOOL]}</span>`;$('status').innerHTML=s}
 
 // ---------- history ----------
-const snapState=()=>JSON.stringify(S);
+const snapState=()=>{link();return JSON.stringify(S)};
 function push(){UND.push(snapState());if(UND.length>150)UND.shift();RED.length=0;btns()}
 function btns(){$('undo').disabled=!UND.length;$('redo').disabled=!RED.length;$('del').disabled=!SEL}
 function undo(){if(!UND.length)return;RED.push(snapState());S=JSON.parse(UND.pop());if(SEL&&!obj(SEL))SEL=null;update()}
 function redo(){if(!RED.length)return;UND.push(snapState());S=JSON.parse(RED.pop());if(SEL&&!obj(SEL))SEL=null;update()}
 
 let rT=0;
-function update(o={}){render();sched3D();if(o.panel!==false)panel();btns();
+function update(o={}){link();floorsBar();render();sched3D();if(o.panel!==false)panel();btns();
 clearTimeout(rT);rT=setTimeout(()=>{report();qty();save()},act?400:30)}
 
 // ---------- pointer ----------
@@ -836,9 +843,15 @@ if(!o){const A=S.rooms.reduce((s,r)=>s+rArea(r),0);
 h=`<h2>Nothing selected</h2><p class="hint">Tap a room, wall or item to edit it. Draw with the tools above the plan, and add furniture from the Library.</p>
 <div class="verdict">${S.rooms.length} rooms \u00b7 ${S.furn.length} items \u00b7 ${S.walls.length} walls<small>Room area ${fmtA(A)}. North is at ${S.north}\u00b0 on the drawing.</small></div>
 <h2>Add a room</h2><div class="row"><select id="pr-rt" aria-label="Room type">${Object.entries(RT).map(([k,v])=>`<option value="${k}">${v.l}</option>`).join('')}</select><button type="button" class="pri" id="pr-ra">Add</button></div><p class="hint">Or pick the Room tool and drag a rectangle on the plan.</p>
+<h2>This floor</h2><div class="g2"><label>Floor name<input type="text" id="lv-name" value="${esc(S.levels[S.fi].name)}"></label>${inp('lv-fh','Floor to floor height',lenIn(S.levels[S.fi].fh||(S.ceil+.5)))}</div>
+<div class="row"><button type="button" id="lv-up"${S.fi?'':' disabled'}>Move down the stack</button><button type="button" id="lv-del"${S.levels.length>1?'':' disabled'}>Delete this floor</button></div>
+<p class="hint">${S.levels.length} floor${S.levels.length>1?'s':''} in this building. Floor to floor height includes the slab; the 3D view stacks every floor.</p>
 <h2>Whole plan</h2><div class="row"><button type="button" data-xq="mx">Mirror \u2194</button><button type="button" data-xq="my">Mirror \u2195</button><button type="button" data-xq="r90">Turn 90\u00b0</button></div><p class="hint">Makes the replica facing the other way; the original is kept in My plans (File & replica tab).</p>
 <h2>Walls</h2><p class="hint">Room edges are drawn as walls automatically. To delete a wall, cut an opening or bend a wall, make them editable. Draw extra walls with the Wall tool.</p><button type="button" id="pr-conv"${S.rooms.some(r=>!r.nowall)?'':' disabled'}>Make all room walls editable</button>`;
-box.innerHTML=h;$('pr-ra').onclick=()=>addRoom($('pr-rt').value);$('pr-conv').onclick=()=>{push();const n=convertWalls();update();toast(n+' wall pieces made. Tap one to edit it, or use Erase.')};box.querySelectorAll('[data-xq]').forEach(b=>b.onclick=()=>document.querySelector(`[data-xf="${b.dataset.xq}"]`).click());return}
+box.innerHTML=h;$('pr-ra').onclick=()=>addRoom($('pr-rt').value);$('pr-conv').onclick=()=>{push();const n=convertWalls();update();toast(n+' wall pieces made. Tap one to edit it, or use Erase.')};{const nm=$('lv-name');nm.onfocus=()=>push();nm.oninput=()=>{S.levels[S.fi].name=nm.value;floorsBar();save()};bindLen('lv-fh',v=>S.levels[S.fi].fh=Math.max(6,v));
+let armDel=false;$('lv-del').onclick=()=>{if(!armDel){armDel=true;$('lv-del').textContent='Tap again to delete '+S.levels[S.fi].name;return}push();S.levels.splice(S.fi,1);S.fi=Math.max(0,S.fi-1);useLevel(S.levels[S.fi]);update();toast('Floor deleted. Undo brings it back.')};
+$('lv-up').onclick=()=>{push();link();const i=S.fi,[L]=S.levels.splice(i,1);S.levels.splice(i-1,0,L);S.fi=i-1;update()}}
+box.querySelectorAll('[data-xq]').forEach(b=>b.onclick=()=>document.querySelector(`[data-xf="${b.dataset.xq}"]`).click());return}
 const common=`<div class="row"><button type="button" id="pr-dup">Copy</button><button type="button" id="pr-front">To front</button><button type="button" id="pr-back">To back</button></div><label class="chk"><input type="checkbox" id="pr-lock" ${o.lock?'checked':''}> Lock in place</label><button type="button" id="pr-del">Delete</button>`;
 if(SEL.t==='room'){const e=evalRoom(o),t=RT[o.type]||RT.passage;
 h=`<h2>Room</h2><div class="f">${`<label>Name<input id="pr-name" type="text" value="${esc(o.label)}"></label>`}</div>
@@ -1025,7 +1038,7 @@ const cell=(x,lab,val,big)=>`<line x1="${x}" y1="${ty}" x2="${x}" y2="${SH-mg}" 
 let s=`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${SW}mm" height="${SH}mm" viewBox="0 0 ${SW} ${SH}"><rect width="${SW}" height="${SH}" fill="#fff"/>
 <g transform="translate(${ox} ${oy}) scale(${mm}) translate(${-b.x+pad} ${-b.y+pad})">${scene(PE,k,{exp:true})}</g>
 <rect x="${mg}" y="${mg}" width="${SW-2*mg}" height="${SH-2*mg}" fill="none" stroke="#1b1214" stroke-width=".6"/><line x1="${mg}" y1="${ty}" x2="${SW-mg}" y2="${ty}" stroke="#1b1214" stroke-width=".6"/>
-${cell(mg,'PROJECT',S.name||'Floor plan',true)}${cell(mg+cw*2.4,'FLAT / PLOT',S.flat||'-')}${cell(mg+cw*3.6,'SCALE',`1:${ratio} on ${sheet}`)}${cell(mg+cw*4.6,'DATE',ds)}${cell(mg+cw*5.5,'DRAWN BY',S.by||'-')}
+${cell(mg,'PROJECT',(S.name||'Floor plan')+(S.levels&&S.levels.length>1?' \u2014 '+S.levels[S.fi].name:''),true)}${cell(mg+cw*2.4,'FLAT / PLOT',S.flat||'-')}${cell(mg+cw*3.6,'SCALE',`1:${ratio} on ${sheet}`)}${cell(mg+cw*4.6,'DATE',ds)}${cell(mg+cw*5.5,'DRAWN BY',S.by||'-')}
 <text x="${mg+2.5}" y="${SH-mg-3}" font-size="2.6" fill="#5b4b4f" ${F}>${esc((S.addr?S.addr+' \u00b7 ':'')+'Dimensions in '+(S.units==='m'?'metres':'feet and inches')+'. Vastu zones from north at '+S.north+'\u00b0.'+note)}</text>
 <g transform="translate(${SW-mg-cw*.3} ${ty+tb/2})"><circle r="9" fill="none" stroke="#1b1214" stroke-width=".4"/><g transform="rotate(${S.north})"><path d="M0-8L3 0H-3Z" fill="#8a1c2b"/><path d="M0 8L3 0H-3Z" fill="#bbb"/><text y="-9.6" text-anchor="middle" font-size="3.4" font-weight="700" fill="#8a1c2b" ${F}>N</text></g></g>`;
 const nice=[1,2,5,10,20].find(v=>v*mm>=22)||20;s+=`<g transform="translate(${mg+cw*6.3-nice*mm-6} ${ty+tb/2+1})"><rect width="${nice*mm}" height="2" fill="#1b1214"/><rect width="${nice*mm/2}" height="2" fill="#fff" stroke="#1b1214" stroke-width=".3"/><text y="-2" font-size="2.6" ${F}>0</text><text x="${nice*mm}" y="-2" text-anchor="middle" font-size="2.6" ${F}>${fmtL(nice)}</text></g>`;
@@ -1042,7 +1055,7 @@ function loadPDF(){if(window.jspdf)return Promise.resolve();if(pdfP)return pdfP;
 $('ex-pdf').onclick=async()=>{exMsg('Preparing the PDF\u2026');try{const[{c,SW,SH}]=await Promise.all([sheetPNG(200),loadPDF()]);const doc=new window.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:[SW,SH]});doc.addImage(c.toDataURL('image/jpeg',.92),'JPEG',0,0,SW,SH);await saveFile(fname('pdf'),doc.output('blob'))}catch(e){exMsg('Could not build the PDF. Check your connection and try again, or save a PNG.')}};
 $('ex-png').onclick=async()=>{exMsg('Preparing the image\u2026');try{const{c}=await sheetPNG(200);const blob=await new Promise(r=>c.toBlob(r,'image/png'));await saveFile(fname('png'),blob)}catch(e){exMsg('Could not build the image.')}};
 $('ex-svg').onclick=()=>saveFile(fname('svg'),sheetSVG().s);
-$('pj-save').onclick=()=>saveFile(fname('json'),JSON.stringify({app:'vastu-plan-studio',...S,photoData:S.photo?IMG:null}));
+$('pj-save').onclick=()=>{link();saveFile(fname('json'),JSON.stringify({app:'vastu-plan-studio',...S,photoData:S.photo?IMG:null}))};
 $('pj-open').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const o=JSON.parse(await f.text());if(!Array.isArray(o.rooms))throw 0;push();const img=typeof o.photoData==='string'&&o.photoData.startsWith('data:image/')?o.photoData:null;delete o.photoData;delete o.app;S=norm(o);IMG=img;if(!IMG)S.photo=null;try{img?localStorage.setItem('vastu-plan-img',img):localStorage.removeItem('vastu-plan-img')}catch(_){}SEL=null;fit();update();toast('Project opened')}catch(err){toast('That file is not a plan project file.')}};
 $('photo').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const im=new Image();im.onload=()=>{const k=Math.min(1,1600/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);
 IMG=c.toDataURL('image/jpeg',.82);URL.revokeObjectURL(im.src);try{localStorage.setItem('vastu-plan-img',IMG)}catch(err){toast('The photo is too big to keep in this browser; it stays until you reload.')}
@@ -1051,8 +1064,19 @@ $('nophoto').onclick=()=>{SEL={t:'photo',id:'photo'};delSel()};
 $('newp').onclick=()=>{push();S=BLANK();SEL=null;fit();update();toast('Blank plan. Pick the Room tool and drag to draw. Undo brings the old plan back.')};
 $('sample').onclick=()=>{push();S=SAMPLE();convertWalls();SEL=null;fit();update()};
 
+// ---------- floors ----------
+const ordName=n=>['Ground floor','First floor','Second floor','Third floor','Fourth floor','Fifth floor','Sixth floor','Seventh floor','Eighth floor','Ninth floor','Tenth floor'][n]||'Floor '+n;
+function floorsBar(){const el=$('floors');if(!el||!S.levels)return;el.innerHTML=S.levels.map((L,i)=>`<button type="button" data-lv="${i}" class="${i===S.fi?'on':''}">${esc(L.name)}</button>`).join('')+`<button type="button" class="add" id="lv-add">+ Add floor</button><span id="lv-menu"></span>`}
+function switchFloor(i){if(i===S.fi||!S.levels[i])return;link();S.fi=i;useLevel(S.levels[i]);SEL=null;M=null;update();toast(S.levels[i].name)}
+function addFloor(mode){push();link();const cur=S.levels[S.fi],n=S.levels.length,L={id:'L'+Date.now().toString(36),name:ordName(n),fh:cur.fh||(S.ceil+.5)};
+const copy=k=>JSON.parse(JSON.stringify(cur[k]||[]));for(const k of LK)L[k]=[];if(mode!=='blank'){L.rooms=copy('rooms');L.walls=copy('walls');L.dims=copy('dims');L.furn=copy('furn').filter(f=>mode==='all'||['door','ddoor','mdoor','window','slide','vent','pillar','stair','duct'].includes(f.k))}
+if(mode==='all'){L.texts=copy('texts');L.marks=copy('marks')}S.levels.push(L);S.fi=S.levels.length-1;useLevel(L);SEL=null;update();toast(L.name+' added'+(mode==='blank'?'. Turn on \u201cShow floor below\u201d in Layers to trace over it.':mode==='all'?' as a copy of the floor below (typical floor).':' with the same rooms and walls.'))}
+$('floors').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.lv)switchFloor(+b.dataset.lv);
+else if(b.id==='lv-add'){$('lv-menu').innerHTML=`<button type="button" data-nf="blank">Blank floor</button><button type="button" data-nf="walls">Copy rooms and walls</button><button type="button" data-nf="all">Copy everything (typical floor)</button>`}
+else if(b.dataset.nf)addFloor(b.dataset.nf)};
+
 // ---------- replica: mirror / rotate the whole plan ----------
-function xform(kind){const b=contentBox(),cx=b.x+b.w/2,cy=b.y+b.h/2,mir=kind==='mx'||kind==='my',turn={r90:90,r180:180,r270:270}[kind]||0;
+function xform(kind,ctr){const b=contentBox(),cx=ctr?ctr[0]:b.x+b.w/2,cy=ctr?ctr[1]:b.y+b.h/2,mir=kind==='mx'||kind==='my',turn={r90:90,r180:180,r270:270}[kind]||0;
 const P=(x,y)=>kind==='mx'?[2*cx-x,y]:kind==='my'?[x,2*cy-y]:kind==='r90'?[cx-(y-cy),cy+(x-cx)]:kind==='r270'?[cx+(y-cy),cy-(x-cx)]:[2*cx-x,2*cy-y];
 const rot=r=>kind==='mx'?(360-r)%360:kind==='my'?(540-r)%360:((r+turn)%360);
 for(const o of S.rooms){const a=P(o.x,o.y),c=P(o.x+o.w,o.y+o.h);o.x=Math.min(a[0],c[0]);o.y=Math.min(a[1],c[1]);o.w=Math.abs(c[0]-a[0]);o.h=Math.abs(c[1]-a[1])}
@@ -1062,14 +1086,14 @@ for(const t of S.texts){const tw=t.t.length*t.s*.55,c=P(t.x+tw/2,t.y-t.s/2);t.x=
 for(const m of S.marks)[m.x,m.y]=P(m.x,m.y);
 const ph=S.photo;if(ph){const c=P(ph.x+ph.w/2,ph.y+ph.h/2);ph.x=c[0]-ph.w/2;ph.y=c[1]-ph.h/2;if(mir){ph.rot=(360-(ph.rot||0))%360;if(kind==='mx')ph.mx=!ph.mx;else ph.my=!ph.my}else ph.rot=((ph.rot||0)+turn)%360}}
 const badCount=()=>{let n=0;for(const r of S.rooms){const e=evalRoom(r);if(e&&e.v==='bad')n++}for(const f of S.furn){const e=evalFurn(f);if(e&&e.v==='bad')n++}for(const m of S.marks){const e=evalMark(m);if(e&&e.v==='bad')n++}return n};
-document.querySelectorAll('[data-xf]').forEach(b=>b.onclick=()=>{const kind=b.dataset.xf;if($('xf-keep').checked)savePlan(true);const before=badCount();push();xform(kind);
+document.querySelectorAll('[data-xf]').forEach(b=>b.onclick=()=>{const kind=b.dataset.xf;if($('xf-keep').checked)savePlan(true);const before=badCount();push();if(S.levels.length>1&&$('xf-all').checked){link();const b=contentBox(),c=[b.x+b.w/2,b.y+b.h/2],cur=S.fi;S.levels.forEach((L,i)=>{useLevel(L);xform(kind,c)});useLevel(S.levels[cur])}else xform(kind);
 const label={mx:'mirrored left to right',my:'mirrored top to bottom',r90:'turned 90\u00b0 clockwise',r270:'turned 90\u00b0 anticlockwise',r180:'turned 180\u00b0'}[kind];
 if(kind==='mx'||kind==='my'||kind==='r180')S.name=(S.name||'Plan').replace(/ \((mirror|turned)[^)]*\)$/,'')+(kind==='r180'?' (turned)':' (mirror)');
 SEL=null;fit();update();const after=badCount();toast(`Plan ${label}. Things to fix: ${before} before, ${after} now.${$('xf-keep').checked?' The original is in My plans.':''}`)});
 // ---------- my plans in this browser ----------
 const PK='vastu-studio-plans';
 function plans(){try{return JSON.parse(localStorage.getItem(PK))||[]}catch(e){return[]}}
-function savePlan(quiet){const list=plans(),d=new Date();list.unshift({id:'p'+Date.now(),name:S.name||'Plan',at:d.toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),data:JSON.parse(JSON.stringify(S))});
+function savePlan(quiet){link();const list=plans(),d=new Date();list.unshift({id:'p'+Date.now(),name:S.name||'Plan',at:d.toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),data:JSON.parse(JSON.stringify(S))});
 try{localStorage.setItem(PK,JSON.stringify(list.slice(0,30)));if(!quiet)toast('Saved in My plans')}catch(e){toast('Browser storage is full: save a project file instead.')}planList()}
 let delArm=null;
 function planList(){const list=plans();$('plans').innerHTML=list.length?list.map(p=>`<li><div>${esc(p.name)}<small>${esc(p.at)} \u00b7 ${p.data.rooms.length} rooms</small></div><div class="row" style="flex-wrap:nowrap"><button type="button" data-po="${esc(p.id)}">Open</button><button type="button" data-pd="${esc(p.id)}">${delArm===p.id?'Sure?':'Delete'}</button></div></li>`).join(''):'<li><small>No saved plans yet. Save a copy before you try changes.</small></li>'}
@@ -1113,11 +1137,12 @@ for(const r of S.rooms){if(r.nowall)continue;if(r.shape==='ellipse'){const n=28;
 const q=radOf(r);for(const g of[[r.x+q,r.y,r.x+r.w-q,r.y],[r.x+r.w,r.y+q,r.x+r.w,r.y+r.h-q],[r.x+q,r.y+r.h,r.x+r.w-q,r.y+r.h],[r.x,r.y+q,r.x,r.y+r.h-q]])out.push({x1:g[0],y1:g[1],x2:g[2],y2:g[3],t:r.wt||.375,w:null,open:true})}return out}
 const OPEN3={door:[0,7],ddoor:[0,7],slide:[0,7],window:[3,7]};
 function build3D(){const T=V3.T;if(V3.root){V3.sc.remove(V3.root);V3.root.traverse(o=>{if(o.geometry)o.geometry.dispose()})}
-const root=new T.Group();V3.root=root;V3.sc.add(root);const H=$('v3cut').checked?4:S.ceil,fb=contentBox();V3.labels=[];
+const top=new T.Group();V3.root=top;V3.sc.add(top);V3.labels=[];link();const fbC=contentBox(),cur=S.fi,only=$('v3one').checked;let base=0;
+S.levels.forEach((Lv,li)=>{const fh=Lv.fh||(S.ceil+.5);if(only&&li!==cur){return}const isCur=li===cur;useLevel(Lv);const root=new T.Group();root.position.y=base;top.add(root);const H=$('v3cut').checked&&(isCur||only)?4:fh-.5;
 // floors
 for(const r of S.rooms){const sh=new T.Shape();if(r.shape==='ellipse')sh.absellipse(r.x+r.w/2,-(r.y+r.h/2),r.w/2,r.h/2,0,Math.PI*2,false,0);
 else{const q=radOf(r),x=r.x,y=-r.y,w=r.w,h=r.h;sh.moveTo(x+q,y);sh.lineTo(x+w-q,y);if(q)sh.absarc(x+w-q,y-q,q,Math.PI/2,0,true);sh.lineTo(x+w,y-h+q);if(q)sh.absarc(x+w-q,y-h+q,q,0,-Math.PI/2,true);sh.lineTo(x+q,y-h);if(q)sh.absarc(x+q,y-h+q,q,-Math.PI/2,-Math.PI,true);sh.lineTo(x,y-q);if(q)sh.absarc(x+q,y-q,q,Math.PI,Math.PI/2,true)}
-const g=new T.ShapeGeometry(sh,24);g.rotateX(-Math.PI/2);const m=new T.Mesh(g,floorMat(r));m.position.y=.01;m.receiveShadow=true;root.add(m);V3.labels.push({p:new T.Vector3(r.x+r.w/2,.3,r.y+r.h/2),t:r.label})}
+const g=new T.ShapeGeometry(sh,24);g.rotateX(-Math.PI/2);const m=new T.Mesh(g,floorMat(r));m.position.y=.01;m.receiveShadow=true;root.add(m);if(isCur)V3.labels.push({p:new T.Vector3(r.x+r.w/2,base+.3,r.y+r.h/2),t:r.label})}
 // walls with door and window openings
 const opens=S.furn.filter(f=>OPEN3[FT[f.k]?.d]||f.k==='vent');
 for(const g of wallRuns()){const dx=g.x2-g.x1,dy=g.y2-g.y1,L=Math.hypot(dx,dy);if(L<.02)continue;const u=[dx/L,dy/L],ang=-Math.atan2(dy,dx),mat=wallMat(g.w),ops=[];
@@ -1150,13 +1175,16 @@ case'stove':bx(W,h3,D,dark,0,z0+h3/2,0);break;
 case'rug':bx(W,h3,D,mat,0,h3/2,0);break;
 default:bx(W,h3,D,mat,0,z0+h3/2,0)}
 gr.position.set(f.x,0,f.y);gr.rotation.y=-(f.rot||0)*Math.PI/180;if(f.flip)gr.scale.x=-1;root.add(gr)}
-const D=Math.max(fb.w,fb.h);V3.ground.position.set(fb.x+fb.w/2,-.02,fb.y+fb.h/2);V3.sun.position.set(fb.x+fb.w/2+D*.6,D*1.4,fb.y+fb.h/2-D*.9);V3.sun.target.position.set(fb.x+fb.w/2,0,fb.y+fb.h/2);
-const sc=V3.sun.shadow.camera;sc.left=sc.bottom=-D;sc.right=sc.top=D;sc.near=1;sc.far=D*5;sc.updateProjectionMatrix();V3.fb=fb;size3D()}
+const fbl=flatBox();if(fbl&&li>0)root.add(box(fbl.w+.75,.5,fbl.h+.75,new T.MeshStandardMaterial({color:'#cfcac2',roughness:.9}),fbl.x+fbl.w/2,-.25,fbl.y+fbl.h/2));
+if(fbl&&$('v3roof').checked&&li===S.levels.length-1&&!$('v3cut').checked)root.add(box(fbl.w+1.5,.5,fbl.h+1.5,new T.MeshStandardMaterial({color:'#bdb7ad',roughness:.9}),fbl.x+fbl.w/2,H+.25,fbl.y+fbl.h/2));
+base+=fh});if(only){let b2=0;for(let i=0;i<cur;i++)b2+=S.levels[i].fh||(S.ceil+.5);top.position.y=0}useLevel(S.levels[cur]);V3.totH=Math.max(S.ceil,base);const fb=fbC;
+const D=Math.max(fb.w,fb.h);V3.ground.position.set(fb.x+fb.w/2,-.02,fb.y+fb.h/2);V3.sun.position.set(fb.x+fb.w/2+D*.6,D*1.4+V3.totH,fb.y+fb.h/2-D*.9);V3.sun.target.position.set(fb.x+fb.w/2,0,fb.y+fb.h/2);
+const sc=V3.sun.shadow.camera;sc.left=sc.bottom=-D;sc.right=sc.top=D;sc.near=1;sc.far=D*5+V3.totH*2;sc.updateProjectionMatrix();V3.fb=fb;size3D()}
 function setCam(kind){const fb=V3.fb||contentBox(),cx=fb.x+fb.w/2,cz=fb.y+fb.h/2,D=Math.max(fb.w,fb.h),cam=V3.camObj,ctl=V3.ctl;V3.kind=kind;
 document.querySelectorAll('[data-cam]').forEach(b=>b.classList.toggle('on',b.dataset.cam===kind));
 const th=S.north*Math.PI/180,nv=[Math.sin(th),-Math.cos(th)],dir={N:nv,S:[-nv[0],-nv[1]],E:[-nv[1],nv[0]],W:[nv[1],-nv[0]]}[kind];
-if(kind==='3d'){cam.fov=45;cam.position.set(cx+D*.75,D*.95,cz+D*1.05)}else if(kind==='top'){cam.fov=45;cam.position.set(cx,D*1.45,cz+.01)}else{cam.fov=16;const dist=D*3.6;cam.position.set(cx+dir[0]*dist,S.ceil*.55,cz+dir[1]*dist)}
-cam.updateProjectionMatrix();ctl.target.set(cx,kind==='3d'||kind==='top'?0:S.ceil*.5,cz);ctl.update()}
+const TH=V3.totH||S.ceil;if(kind==='3d'){cam.fov=45;cam.position.set(cx+D*.75+TH*.3,D*.95+TH,cz+D*1.05+TH*.3)}else if(kind==='top'){cam.fov=45;cam.position.set(cx,D*1.45,cz+.01)}else{cam.fov=16;const dist=D*3.6;cam.position.set(cx+dir[0]*dist,TH*.5,cz+dir[1]*dist)}
+cam.updateProjectionMatrix();ctl.target.set(cx,kind==='3d'?TH*.3:kind==='top'?0:TH*.5,cz);ctl.update()}
 function labels3D(){const box=$('v3');let host=$('v3labs');if(!host){host=document.createElement('div');host.id='v3labs';box.appendChild(host)}if(!$('v3lab').checked||!['3d','top'].includes(V3.kind)){if(host._h!==''){host.innerHTML='';host._h=''}return}
 const cv=$('c3'),w=cv.clientWidth,h=cv.clientHeight;let html='';for(const l of V3.labels){const v=l.p.clone().project(V3.camObj);if(v.z>1)continue;html+=`<div class="v3lab" style="left:${(v.x+1)/2*w}px;top:${(1-v.y)/2*h}px">${esc(l.t)}</div>`}if(host._h!==html){host.innerHTML=html;host._h=html}}
 function setView(v){VIEW=v;document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===v));
@@ -1164,12 +1192,12 @@ for(const id of['compass','sbar'])$(id).style.display=v==='3d'?'none':'';documen
 if(v==='3d')open3D();else{$('v3').hidden=true;render()}}
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));
 document.querySelectorAll('[data-cam]').forEach(b=>b.onclick=()=>{if(V3)setCam(b.dataset.cam)});
-$('v3cut').onchange=()=>{if(V3)build3D()};$('v3lab').onchange=()=>{};
+$('v3cut').onchange=$('v3one').onchange=$('v3roof').onchange=()=>{if(V3){build3D();setCam(V3.kind)}};$('v3lab').onchange=()=>{};
 $('v3png').onclick=async()=>{if(!V3)return;V3.r.render(V3.sc,V3.camObj);const blob=await new Promise(r=>$('c3').toBlob(r,'image/png'));if(blob)saveFile(fname('png').replace(/\.png$/,'-3d.png'),blob).then(ok=>toast(ok?'3D image saved':'Saving is available when the plan is open in claude.ai'))};
 function sched3D(){if(VIEW!=='3d'||!V3)return;clearTimeout(v3T);v3T=setTimeout(build3D,250)}
 
 // ---------- start ----------
-function norm(o){const b=SAMPLE();const n={...b,...o,lay:{...b.lay,...(o.lay||{})}};for(const k of['rooms','walls','furn','dims','texts','marks'])n[k]=Array.isArray(o[k])?o[k]:[];n.v=3;n.tex=o.tex&&typeof o.tex==='object'?o.tex:{};return n}
+function norm(o){const b=SAMPLE();const n={...b,...o,lay:{...b.lay,...(o.lay||{})}};for(const k of['rooms','walls','furn','dims','texts','marks'])n[k]=Array.isArray(o[k])?o[k]:[];n.v=3;n.tex=o.tex&&typeof o.tex==='object'?o.tex:{};if(!Array.isArray(n.levels)||!n.levels.length){n.levels=[{id:'L1',name:'Ground floor',fh:(n.ceil||10)+.5}];n.fi=0}if(n.fi==null||!n.levels[n.fi])n.fi=0;const L=n.levels[n.fi];for(const k of LK)L[k]=n[k];return n}
 function start(d){let s=d&&d.rooms&&d.v===3?d:null;try{IMG=localStorage.getItem('vastu-plan-img')}catch(e){}
 if(!s){try{s=JSON.parse(localStorage.getItem(KEY))}catch(e){}}
 if(!s){try{const o=JSON.parse(localStorage.getItem('vastu-plan-v2'));if(o&&o.rooms)s=migrate(o)}catch(e){}}

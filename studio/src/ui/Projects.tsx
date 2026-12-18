@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { blankPlan, importPrototype, PlanError, readPlan, samplePlan, type PlanDoc } from '../geometry';
 import type { ProjectMeta, ProjectStore } from '../data/store';
 import { readFileText } from './files';
+import { ask } from './confirm';
 
 interface Props {
   store: ProjectStore;
@@ -83,7 +84,7 @@ export function Projects({ store, onOpen }: Props) {
                 className="ghost small"
                 aria-label={`Delete ${p.name}`}
                 onClick={async () => {
-                  if (!confirm(`Delete "${p.name}"? Support can restore it for 30 days.`)) return;
+                  if (!(await ask(`Delete "${p.name}"? ${store.kind === 'cloud' ? 'Support can restore it for 30 days.' : 'It is removed from this browser.'}`, 'Delete'))) return;
                   await store.trash(p.id);
                   void load();
                 }}

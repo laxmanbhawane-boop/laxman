@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from './data/supabase';
 import { CloudStore } from './data/cloudStore';
-import { LocalStore } from './data/localStore';
+import { LocalStore, memoryKV } from './data/localStore';
 import type { Project, ProjectStore } from './data/store';
 import { loadUser, LOCAL_USER, ROLE_NAME, type User } from './auth/auth';
 import { SignIn } from './ui/SignIn';
@@ -9,13 +9,25 @@ import { Projects } from './ui/Projects';
 import { Editor } from './ui/Editor';
 import { Admin } from './ui/Admin';
 
+/** This browser's storage, or memory when storage is blocked (private mode, some frames). */
+function browserStorage() {
+  try {
+    const s = window.localStorage;
+    s.setItem('vastu-probe', '1');
+    s.removeItem('vastu-probe');
+    return s;
+  } catch {
+    return memoryKV();
+  }
+}
+
 type Screen = { k: 'plans' } | { k: 'edit'; project: Project } | { k: 'admin' };
 
 export function App() {
   const [user, setUser] = useState<User | null | undefined>(supabase ? undefined : LOCAL_USER);
   const [screen, setScreen] = useState<Screen>({ k: 'plans' });
   const [err, setErr] = useState('');
-  const store: ProjectStore = useMemo(() => (supabase ? new CloudStore(supabase) : new LocalStore(window.localStorage)), []);
+  const store: ProjectStore = useMemo(() => (supabase ? new CloudStore(supabase) : new LocalStore(browserStorage())), []);
 
   useEffect(() => {
     if (!supabase) return;

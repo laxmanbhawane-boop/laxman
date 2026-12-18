@@ -9,6 +9,7 @@ import { ConflictError, type Project, type ProjectStore } from '../data/store';
 import { PlanView, type Hit, type PlanViewHandle, type Preview, type SizeMode } from './PlanView';
 import { AddPanel, CheckPanel, ItemPanel, MarkerPanel, PlanPanel, RoomPanel, VastuPanel, WallPanel } from './panels';
 import { download } from './files';
+import { ask, framed } from './confirm';
 
 interface Props {
   store: ProjectStore;
@@ -409,7 +410,7 @@ export function Editor({ store, project, onClose }: Props) {
         <span className={`status ${save.k}`} role="status">{status}</span>
         <button type="button" className="ghost" onClick={doUndo} disabled={!undo.current.length} title="Undo (Ctrl+Z)">Undo</button>
         <button type="button" className="ghost" onClick={doRedo} disabled={!redo.current.length} title="Redo (Ctrl+Y)">Redo</button>
-        <button type="button" className="ghost" onClick={() => download(`${doc.name}.vastu.json`, JSON.stringify(doc, null, 1))}>Download</button>
+        {!framed && <button type="button" className="ghost" onClick={() => download(`${doc.name}.vastu.json`, JSON.stringify(doc, null, 1))}>Download</button>}
       </header>
 
       {save.k === 'conflict' && (
@@ -534,15 +535,15 @@ export function Editor({ store, project, onClose }: Props) {
                 floor={floor}
                 onDoc={(d) => change(d.wallT !== doc.wallT ? { ...d, floors: d.floors.map((f) => withRooms(f, f.rooms, d.wallT)) } : d)}
                 onFloor={(p) => editFloor((f) => ({ ...f, ...p }))}
-                onRebuild={() => {
-                  if (!floor.autoWalls && floor.walls.some((w) => w.fromRoom) && !confirm('Build the room walls again? Hand edits to those walls are replaced. Walls you drew yourself are kept.')) return;
+                onRebuild={async () => {
+                  if (!floor.autoWalls && floor.walls.some((w) => w.fromRoom) && !(await ask('Build the room walls again? Hand edits to those walls are replaced. Walls you drew yourself are kept.', 'Rebuild walls'))) return;
                   editFloor((f) => rebuildWalls(f, docRef.current.wallT));
                   say('Room walls rebuilt; they follow the rooms again');
                 }}
                 onDeleteFloor={
                   doc.floors.length > 1
-                    ? () => {
-                        if (!confirm(`Delete ${floor.name}? Undo brings it back.`)) return;
+                    ? async () => {
+                        if (!(await ask(`Delete ${floor.name}? Undo brings it back.`, 'Delete floor'))) return;
                         const rest = doc.floors.filter((f) => f.id !== floor.id);
                         change({ ...doc, floors: rest });
                         setFid(rest[0]!.id);

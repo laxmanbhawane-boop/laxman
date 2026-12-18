@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import {
-  checkPlan, formatArea, formatLength, judgeRoom, parseLength, parseRoomSize, PARTITION, planBox, ROOM_RULES, wallsFromRooms,
-  idMaker, ZONE_NAME, type PlanDoc, type Room, type RoomType,
+  addPoint, addWall, angleOf, CHAIN_TOOLS, endChain, extendWall, formatLength, idsFor, initialDraft, nextId, orthoPoint, PARTITION,
+  placeItem, planBox, rebuildWalls, removeSel, ROOM_RULES, setTool, setWallLength, snapPoint, trimWall, typeText, withRooms, withWalls,
+  type DraftState, type Effect, type Floor, type Item, type PlanDoc, type Pt, type Room, type RoomType, type Sel, type Snap, type Tool, type Wall,
 } from '../geometry';
+import { FURNITURE, WALL_TYPES } from '../library';
 import { ConflictError, type Project, type ProjectStore } from '../data/store';
-import { PlanView, type SizeMode } from './PlanView';
+import { PlanView, type Hit, type PlanViewHandle, type Preview, type SizeMode } from './PlanView';
+import { AddPanel, CheckPanel, ItemPanel, MarkerPanel, PlanPanel, RoomPanel, VastuPanel, WallPanel } from './panels';
 import { download } from './files';
 
 interface Props {
@@ -14,69 +17,110 @@ interface Props {
 }
 
 type SaveState = { k: 'saved' } | { k: 'dirty' } | { k: 'saving' } | { k: 'conflict'; latest: number } | { k: 'error'; msg: string };
+type Tab = 'props' | 'add' | 'vastu' | 'check';
 
-const TYPES = Object.keys(ROOM_RULES) as RoomType[];
-const rebuild = (doc: PlanDoc, rooms: Room[]): PlanDoc => ({ ...doc, rooms, walls: wallsFromRooms(rooms, doc.wallT, idMaker('w')) });
+const TOOLS: { tool: Tool; label: string; key: string; tip: string }[] = [
+  { tool: 'select', label: 'Select', key: 'V', tip: 'Select and move. Drag empty space to pan.' },
+  { tool: 'room', label: 'Room', key: 'ROOM', tip: 'Click two corners, or click one and type the inside size' },
+  { tool: 'wall', label: 'Wall', key: 'W', tip: 'Click point to point, or type lengths. C closes, Enter ends.' },
+  { tool: 'measure', label: 'Measure', key: 'DI', tip: 'Distance and angle between two points' },
+  { tool: 'trim', label: 'Trim', key: 'TR', tip: 'Click the part of a wall to cut away between crossing walls' },
+  { tool: 'extend', label: 'Extend', key: 'EX', tip: 'Click near a wall end to run it to the next wall' },
+  { tool: 'erase', label: 'Erase', key: 'E', tip: 'Click anything to delete it' },
+];
 
-/** A length box that reads typed sizes like 12'6" when you press Enter or leave it. */
-function LengthInput({ value, units, onChange, label, min }: { value: number; units: PlanDoc['units']; onChange: (v: number) => void; label: string; min?: number }) {
-  const [text, setText] = useState(formatLength(value, units));
-  const [bad, setBad] = useState(false);
-  useEffect(() => setText(formatLength(value, units)), [value, units]);
-  const commit = () => {
-    const v = parseLength(text, units);
-    if (Number.isNaN(v) || (min !== undefined && v < min)) {
-      setBad(true);
-      return;
-    }
-    setBad(false);
-    if (Math.abs(v - value) > 1e-9) onChange(v);
-    else setText(formatLength(value, units));
-  };
-  return (
-    <label className="field">
-      <span>{label}</span>
-      <input value={text} aria-invalid={bad} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />
-    </label>
-  );
-}
+/** Wall types offered when drawing walls by hand. */
+const DRAW_TYPES = ['brick45', 'brick9', 'aac6', 'aac8', 'rcc', 'gyp', 'wood', 'glass'];
+
+const hitOf = (t: EventTarget | null): Hit | null => {
+  const v = (t as Element | null)?.closest?.('[data-hit]')?.getAttribute('data-hit');
+  if (!v) return null;
+  const i = v.indexOf(':');
+  return { t: v.slice(0, i) as Hit['t'], id: v.slice(i + 1) };
+};
 
 export function Editor({ store, project, onClose }: Props) {
   const [doc, setDoc] = useState<PlanDoc>(project.doc);
   const [rev, setRev] = useState(project.revision);
-  const [sel, setSel] = useState<string | null>(null);
-  const [mode, setMode] = useState<SizeMode>('inside');
   const [save, setSave] = useState<SaveState>({ k: 'saved' });
-  const [newType, setNewType] = useState<RoomType>('bed');
-  const [newSize, setNewSize] = useState("10'x10'");
-  const [sizeText, setSizeText] = useState('');
+  const [fid, setFid] = useState(project.doc.floors[0]!.id);
+  const [sel, setSel] = useState<Sel | null>(null);
+  const [tab, setTab] = useState<Tab>('props');
+  const [mode, setMode] = useState<SizeMode>('inside');
+  const [draft, setDraft] = useState<DraftState>(initialDraft());
+  const [placing, setPlacing] = useState<string | null>(null);
+  const [grid, setGrid] = useState(1 / 12);
+  const [wallType, setWallType] = useState('brick45');
+  const [log, setLog] = useState<string[]>(['Pick a tool, or type a command such as WALL or HELP below.']);
+  const [cursor, setCursor] = useState<Pt | null>(null);
+  const [snap, setSnap] = useState<Snap | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
+  const [cmd, setCmd] = useState('');
+
   const undo = useRef<PlanDoc[]>([]);
   const redo = useRef<PlanDoc[]>([]);
-  const dragStart = useRef<PlanDoc | null>(null);
+  const drag = useRef<{ t: 'room' | 'item' | 'mark'; id: string; dx: number; dy: number; start: PlanDoc; moved: boolean } | null>(null);
+  const view = useRef<PlanViewHandle>(null);
+  const cmdBox = useRef<HTMLInputElement>(null);
   const docRef = useRef(doc);
   docRef.current = doc;
   const revRef = useRef(rev);
   revRef.current = rev;
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
 
-  const room = doc.rooms.find((r) => r.id === sel) ?? null;
-  useEffect(() => {
-    if (room) setSizeText(`${formatLength(room.w, doc.units)} x ${formatLength(room.h, doc.units)}`);
-  }, [room?.id, room?.w, room?.h, doc.units]);
+  const floor = doc.floors.find((f) => f.id === fid) ?? doc.floors[0]!;
+  const units = doc.units;
+  const say = useCallback((text: string) => setLog((l) => [...l, ...text.split('\n')].slice(-40)), []);
 
+  // ---------- changing the plan ----------
   const change = useCallback((next: PlanDoc, keepUndo = true) => {
     if (keepUndo) {
       undo.current.push(docRef.current);
       if (undo.current.length > 100) undo.current.shift();
       redo.current = [];
     }
+    docRef.current = next;
     setDoc(next);
     setSave((s) => (s.k === 'conflict' ? s : { k: 'dirty' }));
   }, []);
 
-  const setRooms = (rooms: Room[]) => change(rebuild(doc, rooms));
-  const patchRoom = (id: string, p: Partial<Room>) => setRooms(doc.rooms.map((r) => (r.id === id ? { ...r, ...p } : r)));
+  const editFloor = useCallback(
+    (fn: (f: Floor) => Floor, keepUndo = true) => {
+      const d = docRef.current;
+      change({ ...d, floors: d.floors.map((f) => (f.id === fid ? fn(f) : f)) }, keepUndo);
+    },
+    [change, fid],
+  );
 
-  // Save a moment after the last change; never over a newer copy.
+  /** Apply a hand edit to the walls, and say so if walls stop following rooms. */
+  const editWalls = (walls: Wall[], message?: string) => {
+    let detached = false;
+    editFloor((f) => {
+      const r = withWalls(f, walls);
+      detached = r.detached;
+      return r.floor;
+    });
+    if (message) say(message);
+    if (detached) say('Walls now stay as you edit them. Tick "Walls follow the rooms" under Properties to rebuild them.');
+  };
+
+  const setRooms = (rooms: Room[]) => editFloor((f) => withRooms(f, rooms, docRef.current.wallT));
+  const patchRoom = (id: string, p: Partial<Room>) => setRooms(floor.rooms.map((r) => (r.id === id ? { ...r, ...p } : r)));
+  const patchItem = (id: string, p: Partial<Item>) =>
+    editFloor((f) => ({ ...f, items: f.items.map((i) => (i.id === id ? placeItem(f, { ...i, ...p }) : i)) }));
+  const deleteSel = (s: Sel) => {
+    let detached = false;
+    editFloor((f) => {
+      const r = removeSel(f, s, docRef.current.wallT);
+      detached = r.detached;
+      return r.floor;
+    });
+    setSel(null);
+    if (detached) say('Walls now stay as you edit them.');
+  };
+
+  // ---------- saving ----------
   const saveNow = useCallback(async () => {
     setSave({ k: 'saving' });
     const sent = docRef.current;
@@ -91,7 +135,7 @@ export function Editor({ store, project, onClose }: Props) {
   }, [store, project.id]);
 
   useEffect(() => {
-    if (save.k !== 'dirty') return;
+    if (save.k !== 'dirty' || drag.current) return;
     const t = setTimeout(saveNow, 1200);
     return () => clearTimeout(t);
   }, [save, doc, saveNow]);
@@ -106,58 +150,246 @@ export function Editor({ store, project, onClose }: Props) {
 
   const doUndo = () => {
     const prev = undo.current.pop();
-    if (!prev) return;
+    if (!prev) return say('Nothing to undo');
     redo.current.push(docRef.current);
     change(prev, false);
+    if (!prev.floors.some((f) => f.id === fid)) setFid(prev.floors[0]!.id);
   };
   const doRedo = () => {
     const next = redo.current.pop();
-    if (!next) return;
+    if (!next) return say('Nothing to redo');
     undo.current.push(docRef.current);
     change(next, false);
   };
 
+  // ---------- tools and commands ----------
+  const run = (effects: Effect[]) => {
+    for (const e of effects) {
+      switch (e.k) {
+        case 'log':
+          say(e.text);
+          break;
+        case 'wall': {
+          const T = WALL_TYPES[wallType];
+          editFloor((f) => addWall(f, e, T?.t ?? PARTITION, wallType));
+          break;
+        }
+        case 'room': {
+          const f = docRef.current.floors.find((x) => x.id === fid)!;
+          const r: Room = { id: nextId('r', f.rooms), type: 'bed', label: `Room ${f.rooms.length + 1}`, x: e.x, y: e.y, w: e.w, h: e.h };
+          editFloor((g) => withRooms(g, [...g.rooms, r], docRef.current.wallT));
+          setSel({ t: 'room', id: r.id });
+          setTab('props');
+          break;
+        }
+        case 'tool':
+          setPlacing(null);
+          setSel(null);
+          break;
+        case 'undo':
+          doUndo();
+          break;
+        case 'redo':
+          doRedo();
+          break;
+        case 'fit':
+          view.current?.fit();
+          break;
+        case 'snapGrid':
+          setGrid(e.step);
+          break;
+      }
+    }
+  };
+  const step = (r: { state: DraftState; effects: Effect[] }) => {
+    draftRef.current = r.state;
+    setDraft(r.state);
+    run(r.effects);
+  };
+  const pickTool = (t: Tool) => step(setTool(draftRef.current, t));
+
+  /** Snap a pointer position: objects first, then the grid. Alt turns snapping off. */
+  const resolve = (p: Pt, e?: { altKey: boolean }): { p: Pt; s: Snap | null } => {
+    if (e?.altKey) return { p, s: null };
+    const s = snapPoint(p, floor, 12 * (view.current?.ftPerPx() ?? 0.05));
+    if (s) return { p: { x: s.x, y: s.y }, s };
+    return { p: grid ? { x: Math.round(p.x / grid) * grid, y: Math.round(p.y / grid) * grid } : p, s: null };
+  };
+
+  const onDown = (p0: Pt, hit: Hit | null, e: RPointerEvent) => {
+    const tool = draftRef.current.tool;
+    if (placing) {
+      const { p } = resolve(p0, e);
+      if (placing.startsWith('marker:')) {
+        const m = { id: nextId('m', floor.marks), kind: placing.slice(7), x: p.x, y: p.y };
+        editFloor((g) => ({ ...g, marks: [...g.marks, m] }));
+        setSel({ t: 'mark', id: m.id });
+      } else {
+        const F = FURNITURE[placing]!;
+        const it = placeItem(floor, { id: nextId('i', floor.items), kind: placing, x: p.x, y: p.y, w: F.w, d: F.d, rot: 0 });
+        editFloor((g) => ({ ...g, items: [...g.items, it] }));
+        setSel({ t: 'item', id: it.id });
+      }
+      return;
+    }
+    if (CHAIN_TOOLS.includes(tool)) {
+      step(addPoint(draftRef.current, resolve(p0, e).p, units));
+      return;
+    }
+    if (tool === 'trim' || tool === 'extend') {
+      if (hit?.t !== 'wall') return say('Click on a wall');
+      const r = tool === 'trim' ? trimWall(floor.walls, hit.id, p0, idsFor('w', floor.walls)) : extendWall(floor.walls, hit.id, p0);
+      if (!r.ok) return say(r.message);
+      editWalls(r.walls, r.message.replace(/(-?\d+(?:\.\d+)?) ft/, (_, n: string) => formatLength(Number(n), units)));
+      return;
+    }
+    if (tool === 'erase') {
+      if (!hit) return;
+      deleteSel(hit);
+      say(`Deleted the ${hit.t === 'mark' ? 'marker' : hit.t}`);
+      return;
+    }
+    // Select: pick, and start dragging rooms, items and markers.
+    setSel(hit);
+    if (hit) setTab('props');
+    if (hit && hit.t !== 'wall') {
+      const o = hit.t === 'room' ? floor.rooms.find((r) => r.id === hit.id) : hit.t === 'item' ? floor.items.find((i) => i.id === hit.id) : floor.marks.find((m) => m.id === hit.id);
+      if (o) drag.current = { t: hit.t, id: hit.id, dx: p0.x - o.x, dy: p0.y - o.y, start: docRef.current, moved: false };
+    }
+  };
+
+  const onMove = (p: Pt, e: RPointerEvent) => {
+    setCursor(p);
+    const d = drag.current;
+    if (d) {
+      const g = (v: number) => (grid ? Math.round(v / grid) * grid : v);
+      const x = g(p.x - d.dx);
+      const y = g(p.y - d.dy);
+      const d0 = docRef.current;
+      const f = d0.floors.find((q) => q.id === fid)!;
+      let nf: Floor;
+      if (d.t === 'room') {
+        const r = f.rooms.find((q) => q.id === d.id);
+        if (!r || (r.x === x && r.y === y)) return;
+        nf = withRooms(f, f.rooms.map((q) => (q.id === d.id ? { ...q, x, y } : q)), d0.wallT);
+      } else if (d.t === 'item') {
+        const it = f.items.find((q) => q.id === d.id);
+        if (!it || (it.x === x && it.y === y)) return;
+        nf = { ...f, items: f.items.map((q) => (q.id === d.id ? placeItem(f, { ...q, x, y }) : q)) };
+      } else {
+        const m = f.marks.find((q) => q.id === d.id);
+        if (!m || (m.x === x && m.y === y)) return;
+        nf = { ...f, marks: f.marks.map((q) => (q.id === d.id ? { ...q, x, y } : q)) };
+      }
+      d.moved = true;
+      change({ ...d0, floors: d0.floors.map((q) => (q.id === fid ? nf : q)) }, false);
+      return;
+    }
+    const tool = draftRef.current.tool;
+    if (CHAIN_TOOLS.includes(tool) || placing) setSnap(resolve(p, e).s);
+    else if (snap) setSnap(null);
+    if (tool === 'trim' || tool === 'extend' || tool === 'erase') {
+      const h = hitOf(e.target);
+      setHover(h?.t === 'wall' ? h.id : null);
+    } else if (hover) setHover(null);
+  };
+
+  const onUp = () => {
+    const d = drag.current;
+    drag.current = null;
+    if (d?.moved) {
+      undo.current.push(d.start);
+      redo.current = [];
+      setSave({ k: 'dirty' });
+    }
+  };
+
+  // ---------- keyboard ----------
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input,select,textarea')) return;
-      const k = e.key.toLowerCase();
-      if ((e.ctrlKey || e.metaKey) && k === 'z') {
+      const inField = (e.target as HTMLElement).closest('input,select,textarea');
+      const k = e.key;
+      if ((e.ctrlKey || e.metaKey) && !inField && k.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) doRedo();
         else doUndo();
-      } else if ((e.ctrlKey || e.metaKey) && k === 'y') {
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !inField && k.toLowerCase() === 'y') {
         e.preventDefault();
         doRedo();
-      } else if ((k === 'delete' || k === 'backspace') && sel) {
+        return;
+      }
+      if (inField) return;
+      if (k === 'Escape') {
+        if (draftRef.current.chain) step(endChain(draftRef.current));
+        else if (placing) setPlacing(null);
+        else if (draftRef.current.tool !== 'select') pickTool('select');
+        else setSel(null);
+      } else if (k === 'Enter' && draftRef.current.chain) {
+        step(endChain(draftRef.current));
+      } else if ((k === 'Delete' || k === 'Backspace') && sel) {
         e.preventDefault();
-        setRooms(doc.rooms.filter((r) => r.id !== sel));
-        setSel(null);
-      } else if (k === 'escape') setSel(null);
+        deleteSel(sel);
+      } else if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && /[\w@'".,<-]/.test(k)) {
+        // Typing anywhere goes to the command line, as in CAD programs.
+        cmdBox.current?.focus();
+      }
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   });
 
-  const addRoom = () => {
-    const size = parseRoomSize(newSize, doc.units);
-    if (!size) return;
-    const box = planBox(doc.rooms);
-    const anchor = room ?? null;
-    // Place it beside the selected room, or to the right of the plan, one partition away.
-    const x = anchor ? anchor.x + anchor.w + PARTITION : box ? box.x + box.w + PARTITION : 0;
-    const y = anchor ? anchor.y : box ? box.y : 0;
-    const ids = new Set(doc.rooms.map((r) => r.id));
-    let n = doc.rooms.length + 1;
-    while (ids.has(`r${n}`)) n++;
-    const count = doc.rooms.filter((r) => r.type === newType).length;
-    const r: Room = { id: `r${n}`, type: newType, label: ROOM_RULES[newType].label.split(' /')[0] + (count ? ` ${count + 1}` : ''), x, y, w: size.w, h: size.h };
-    setRooms([...doc.rooms, r]);
-    setSel(r.id);
+  const submitCmd = () => {
+    const text = cmd;
+    setCmd('');
+    step(typeText(draftRef.current, text, cursor, units));
   };
 
-  const verdicts = useMemo(() => doc.rooms.map((r) => judgeRoom(doc, r)).filter((v) => v !== null), [doc]);
-  const issues = useMemo(() => checkPlan(doc), [doc]);
-  const carpet = doc.rooms.reduce((s, r) => s + r.w * r.h, 0);
+  // ---------- floors ----------
+  const addFloor = (copy: boolean) => {
+    const d = docRef.current;
+    const id = nextId('f', d.floors);
+    const f: Floor = copy
+      ? { ...floor, id, name: `${floor.name} copy`, items: [], marks: [] }
+      : { id, name: `Floor ${d.floors.length + 1}`, height: floor.height, rooms: [], walls: [], items: [], marks: [], autoWalls: true };
+    change({ ...d, floors: [...d.floors, f] });
+    setFid(id);
+    setSel(null);
+  };
+
+  // ---------- add a room beside the selection ----------
+  const addRoom = (type: RoomType, w: number, h: number) => {
+    const anchor = sel?.t === 'room' ? floor.rooms.find((r) => r.id === sel.id) : undefined;
+    const box = planBox(floor.rooms);
+    const x = anchor ? anchor.x + anchor.w + PARTITION : box ? box.x + box.w + PARTITION : 0;
+    const y = anchor ? anchor.y : box ? box.y : 0;
+    const count = floor.rooms.filter((r) => r.type === type).length;
+    const r: Room = { id: nextId('r', floor.rooms), type, label: ROOM_RULES[type].label.split(' /')[0] + (count ? ` ${count + 1}` : ''), x, y, w, h };
+    setRooms([...floor.rooms, r]);
+    setSel({ t: 'room', id: r.id });
+    setTab('props');
+  };
+
+  // ---------- preview while drawing ----------
+  const preview: Preview = { snap, wallId: hover ?? undefined };
+  const ch = draft.chain;
+  if (ch && cursor) {
+    let b = resolve(cursor).p;
+    if (draft.tool === 'room') {
+      const w = Math.abs(b.x - ch.start.x);
+      const h = Math.abs(b.y - ch.start.y);
+      preview.rect = { x: Math.min(b.x, ch.start.x), y: Math.min(b.y, ch.start.y), w, h, label: `${formatLength(w, units)} × ${formatLength(h, units)}` };
+    } else {
+      if (draft.ortho) b = orthoPoint(ch.last, b);
+      preview.line = { a: ch.last, b, label: `${formatLength(Math.hypot(b.x - ch.last.x, b.y - ch.last.y), units)}  ${angleOf(ch.last, b)}°` };
+    }
+  }
+
+  const selRoom = sel?.t === 'room' ? floor.rooms.find((r) => r.id === sel.id) : undefined;
+  const selWall = sel?.t === 'wall' ? floor.walls.find((w) => w.id === sel.id) : undefined;
+  const selItem = sel?.t === 'item' ? floor.items.find((i) => i.id === sel.id) : undefined;
+  const selMark = sel?.t === 'mark' ? floor.marks.find((m) => m.id === sel.id) : undefined;
 
   const status = {
     saved: `Saved · version ${rev}${store.kind === 'local' ? ' · this browser' : ''}`,
@@ -166,6 +398,8 @@ export function Editor({ store, project, onClose }: Props) {
     conflict: 'Changed elsewhere',
     error: 'Not saved',
   }[save.k];
+
+  const cursorCss = placing || CHAIN_TOOLS.includes(draft.tool) ? 'cross' : draft.tool === 'select' ? 'grab' : 'pick';
 
   return (
     <div className="editor">
@@ -181,151 +415,160 @@ export function Editor({ store, project, onClose }: Props) {
       {save.k === 'conflict' && (
         <div className="banner warn" role="alert">
           This plan was saved on another device or tab (version {save.latest}). Your changes here are not saved.
-          <button type="button" onClick={async () => { const p = await store.get(project.id); setDoc(p.doc); setRev(p.revision); undo.current = []; setSave({ k: 'saved' }); }}>Load the latest</button>
-          <button type="button" className="ghost" onClick={async () => { const p = await store.create({ ...docRef.current, name: `${docRef.current.name} (my copy)` }); setRev(p.revision); setSave({ k: 'saved' }); onClose(); }}>Keep mine as a copy</button>
+          <button type="button" onClick={async () => { const p = await store.get(project.id); change(p.doc, false); setRev(p.revision); undo.current = []; setFid(p.doc.floors[0]!.id); setSave({ k: 'saved' }); }}>Load the latest</button>
+          <button type="button" className="ghost" onClick={async () => { await store.create({ ...docRef.current, name: `${docRef.current.name} (my copy)` }); setSave({ k: 'saved' }); onClose(); }}>Keep mine as a copy</button>
         </div>
       )}
       {save.k === 'error' && (
-        <div className="banner warn" role="alert">
-          Could not save: {save.msg} <button type="button" onClick={saveNow}>Try again</button>
-        </div>
+        <div className="banner warn" role="alert">Could not save: {save.msg} <button type="button" onClick={saveNow}>Try again</button></div>
       )}
 
       <div className="work">
-        <PlanView
-          plan={doc}
-          selected={sel}
-          sizeMode={mode}
-          onSelect={setSel}
-          onMove={(id, x, y, done) => {
-            if (!dragStart.current) dragStart.current = docRef.current;
-            const rooms = docRef.current.rooms.map((r) => (r.id === id ? { ...r, x, y } : r));
-            const next = rebuild(docRef.current, rooms);
-            if (done) {
-              undo.current.push(dragStart.current);
-              redo.current = [];
-              dragStart.current = null;
-              change(next, false);
-            } else setDoc(next);
-          }}
-        />
-
-        <aside className="panel">
-          <section>
-            <h2>Show sizes</h2>
-            <div className="seg" role="radiogroup" aria-label="Which size to show">
+        <div className="canvas">
+          <div className="toolbar" role="toolbar" aria-label="Drawing tools">
+            {TOOLS.map((t) => (
+              <button type="button" key={t.tool} className={draft.tool === t.tool && !placing ? 'tool on' : 'tool'} aria-pressed={draft.tool === t.tool && !placing} title={`${t.tip} (${t.key})`} onClick={() => { setPlacing(null); pickTool(t.tool); }}>
+                {t.label}
+              </button>
+            ))}
+            <span className="sep" />
+            <button type="button" className={draft.ortho ? 'tool on' : 'tool'} aria-pressed={draft.ortho} title="Keep walls level or plumb (ORTHO)" onClick={() => step(typeText(draftRef.current, 'ORTHO', cursor, units))}>Ortho</button>
+            {draft.tool === 'wall' && (
+              <select aria-label="New wall type" value={wallType} onChange={(e) => setWallType(e.target.value)}>
+                {DRAW_TYPES.map((k) => <option key={k} value={k}>{WALL_TYPES[k]!.label}</option>)}
+              </select>
+            )}
+            <span className="sep" />
+            <div className="seg small" role="radiogroup" aria-label="Which size to show">
               {(['inside', 'centre', 'outside'] as SizeMode[]).map((m) => (
                 <button type="button" key={m} role="radio" aria-checked={mode === m} className={mode === m ? 'on' : ''} onClick={() => setMode(m)}>
-                  {m === 'inside' ? 'Inside (clear)' : m === 'centre' ? 'Wall centre' : 'Outside'}
+                  {m === 'inside' ? 'Inside' : m === 'centre' ? 'Centre' : 'Outside'}
                 </button>
               ))}
             </div>
-            <p className="muted">Carpet area {formatArea(carpet, doc.units)} · {doc.rooms.length} rooms · {doc.walls.length} walls</p>
-          </section>
+            <button type="button" className="tool" onClick={() => view.current?.fit()} title="Fit the floor in view (FIT)">Fit</button>
+          </div>
 
-          {room ? (
-            <section aria-label="Selected room">
-              <h2>{room.label}</h2>
-              <label className="field"><span>Name</span><input value={room.label} onChange={(e) => patchRoom(room.id, { label: e.target.value.slice(0, 60) })} /></label>
-              <label className="field">
-                <span>Type</span>
-                <select value={room.type} onChange={(e) => patchRoom(room.id, { type: e.target.value as RoomType })}>
-                  {TYPES.map((t) => <option key={t} value={t}>{ROOM_RULES[t].label}</option>)}
-                </select>
-              </label>
-              <label className="field">
-                <span>Inside size (W x L)</span>
-                <input
-                  value={sizeText}
-                  onChange={(e) => setSizeText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key !== 'Enter') return;
-                    const s = parseRoomSize(sizeText, doc.units);
-                    if (s) patchRoom(room.id, s);
-                  }}
-                  onBlur={() => {
-                    const s = parseRoomSize(sizeText, doc.units);
-                    if (s && (s.w !== room.w || s.h !== room.h)) patchRoom(room.id, s);
-                  }}
-                />
-              </label>
-              <div className="pair">
-                <LengthInput label="Left (X)" value={room.x} units={doc.units} onChange={(x) => patchRoom(room.id, { x })} />
-                <LengthInput label="Top (Y)" value={room.y} units={doc.units} onChange={(y) => patchRoom(room.id, { y })} />
-              </div>
-              <label className="check">
-                <input type="checkbox" checked={!!room.noWalls} onChange={(e) => patchRoom(room.id, { noWalls: e.target.checked || undefined })} />
-                Open area with no outer walls (balcony, terrace)
-              </label>
-              <p className="muted">{ROOM_RULES[room.type].tip}</p>
-              <div className="row">
-                <button type="button" className="danger" onClick={() => { setRooms(doc.rooms.filter((r) => r.id !== room.id)); setSel(null); }}>Delete room</button>
-              </div>
-            </section>
-          ) : (
-            <section>
-              <h2>Plan</h2>
-              <LengthInput label="Outer wall thickness" value={doc.wallT} units={doc.units} min={1 / 12} onChange={(wallT) => change(rebuild({ ...doc, wallT }, doc.rooms))} />
-              <label className="field">
-                <span>North (degrees clockwise from the top)</span>
-                <input type="number" min={0} max={359} value={doc.north} onChange={(e) => change({ ...doc, north: ((Number(e.target.value) % 360) + 360) % 360 })} />
-              </label>
-              <label className="field">
-                <span>Units</span>
-                <select value={doc.units} onChange={(e) => change({ ...doc, units: e.target.value as PlanDoc['units'] })}>
-                  <option value="ft">Feet and inches</option>
-                  <option value="m">Metric (mm, m)</option>
-                </select>
-              </label>
-              <p className="muted">Click a room to edit it. Drag to move it in whole inches. Rooms one partition apart share a wall.</p>
-            </section>
-          )}
+          <div className="floors" role="tablist" aria-label="Floors">
+            {doc.floors.map((f) => (
+              <button type="button" role="tab" key={f.id} aria-selected={f.id === floor.id} className={f.id === floor.id ? 'on' : ''} onClick={() => { setFid(f.id); setSel(null); step(endChain(draftRef.current)); }}>{f.name}</button>
+            ))}
+            <button type="button" className="ghost small" onClick={() => addFloor(false)} title="Add an empty floor">+ Floor</button>
+            <button type="button" className="ghost small" onClick={() => addFloor(true)} title="Add a floor with the same rooms and walls">Copy floor</button>
+          </div>
 
-          <section>
-            <h2>Add a room</h2>
-            <div className="pair">
-              <label className="field">
-                <span>Type</span>
-                <select value={newType} onChange={(e) => setNewType(e.target.value as RoomType)}>
-                  {TYPES.map((t) => <option key={t} value={t}>{ROOM_RULES[t].label}</option>)}
-                </select>
+          <div className="plan-wrap">
+            <PlanView ref={view} floor={floor} units={units} north={doc.north} selected={sel} sizeMode={mode} preview={preview} cursor={cursorCss} onDown={onDown} onMove={onMove} onUp={onUp} />
+          </div>
+
+          <div className="cmdline">
+            <pre className="cmdlog" aria-live="polite">{log.slice(-3).join('\n')}</pre>
+            <div className="cmdrow">
+              <label htmlFor="cmd" className="prompt">
+                {placing ? 'Click to place' : !draft.chain ? (CHAIN_TOOLS.includes(draft.tool) ? 'Start point' : 'Command') : draft.tool === 'room' ? 'Opposite corner or size' : 'Next point'}
               </label>
-              <label className="field">
-                <span>Inside size</span>
-                <input value={newSize} onChange={(e) => setNewSize(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addRoom()} aria-invalid={!parseRoomSize(newSize, doc.units)} />
-              </label>
+              <input
+                id="cmd"
+                ref={cmdBox}
+                value={cmd}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={draft.chain ? (draft.tool === 'room' ? "12'6x10'" : "12'6\"  @12'6\"<90  @5',-3'  C") : 'WALL, ROOM, TRIM, EXTEND, MEASURE, UNDO, FIT, HELP…'}
+                onChange={(e) => setCmd(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    submitCmd();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setCmd('');
+                    if (draftRef.current.chain) step(endChain(draftRef.current));
+                    cmdBox.current?.blur();
+                  }
+                }}
+              />
+              <span className="readout" aria-label="Pointer position">
+                {cursor ? `${formatLength(cursor.x, units)}, ${formatLength(cursor.y, units)}` : ''}
+                {grid ? ` · grid ${formatLength(grid, units)}` : ' · grid off'}
+              </span>
             </div>
-            <button type="button" onClick={addRoom} disabled={!parseRoomSize(newSize, doc.units)}>Add {room ? `next to ${room.label}` : 'room'}</button>
-          </section>
+          </div>
+        </div>
 
-          <section>
-            <h2>Vastu</h2>
-            {verdicts.length ? (
-              <ul className="verdicts">
-                {verdicts.map((v) => {
-                  const r = doc.rooms.find((q) => q.id === v.roomId)!;
-                  return (
-                    <li key={v.roomId} className={v.verdict}>
-                      <button type="button" className="linkish" onClick={() => setSel(r.id)}>{r.label}</button>
-                      <span className="tag">{v.verdict === 'good' ? 'Good' : v.verdict === 'ok' ? 'Acceptable' : 'Avoid'}</span>
-                      <small>{ZONE_NAME[v.zone]}</small>
-                    </li>
-                  );
-                })}
-              </ul>
+        <aside className="panel">
+          <div className="tabs" role="tablist" aria-label="Panel">
+            {([['props', 'Properties'], ['add', 'Add'], ['vastu', 'Vastu'], ['check', 'Check']] as [Tab, string][]).map(([k, l]) => (
+              <button type="button" role="tab" key={k} aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
+            ))}
+          </div>
+          {tab === 'props' &&
+            (selRoom ? (
+              <RoomPanel room={selRoom} floor={floor} units={units} onChange={(p) => patchRoom(selRoom.id, p)} onDelete={() => deleteSel({ t: 'room', id: selRoom.id })} />
+            ) : selWall ? (
+              <WallPanel
+                wall={selWall}
+                units={units}
+                onChange={(p) => editWalls(floor.walls.map((w) => (w.id === selWall.id ? { ...w, ...p } : w)))}
+                onLength={(len) => editWalls(floor.walls.map((w) => (w.id === selWall.id ? setWallLength(w, len) : w)))}
+                onDelete={() => deleteSel({ t: 'wall', id: selWall.id })}
+              />
+            ) : selItem ? (
+              <ItemPanel
+                item={selItem}
+                floor={floor}
+                north={doc.north}
+                units={units}
+                onChange={(p) => patchItem(selItem.id, p)}
+                onDelete={() => deleteSel({ t: 'item', id: selItem.id })}
+                onCopy={() => {
+                  const c = { ...selItem, id: nextId('i', floor.items), x: selItem.x + 1, y: selItem.y + 1 };
+                  editFloor((f) => ({ ...f, items: [...f.items, placeItem(f, c)] }));
+                  setSel({ t: 'item', id: c.id });
+                }}
+              />
+            ) : selMark ? (
+              <MarkerPanel mark={selMark} floor={floor} north={doc.north} onDelete={() => deleteSel({ t: 'mark', id: selMark.id })} />
             ) : (
-              <p className="muted">Add rooms to see where each one falls.</p>
-            )}
-          </section>
-
-          <section>
-            <h2>Drawing check</h2>
-            {issues.length ? (
-              <ul className="issues">{issues.map((i, k) => <li key={k}>{i.message}</li>)}</ul>
-            ) : (
-              <p className="clean">All clean: every room edge meets a wall face, and no wall cuts into a room.</p>
-            )}
-          </section>
+              <PlanPanel
+                doc={doc}
+                floor={floor}
+                onDoc={(d) => change(d.wallT !== doc.wallT ? { ...d, floors: d.floors.map((f) => withRooms(f, f.rooms, d.wallT)) } : d)}
+                onFloor={(p) => editFloor((f) => ({ ...f, ...p }))}
+                onRebuild={() => {
+                  if (!floor.autoWalls && floor.walls.some((w) => w.fromRoom) && !confirm('Build the room walls again? Hand edits to those walls are replaced. Walls you drew yourself are kept.')) return;
+                  editFloor((f) => rebuildWalls(f, docRef.current.wallT));
+                  say('Room walls rebuilt; they follow the rooms again');
+                }}
+                onDeleteFloor={
+                  doc.floors.length > 1
+                    ? () => {
+                        if (!confirm(`Delete ${floor.name}? Undo brings it back.`)) return;
+                        const rest = doc.floors.filter((f) => f.id !== floor.id);
+                        change({ ...doc, floors: rest });
+                        setFid(rest[0]!.id);
+                      }
+                    : null
+                }
+              />
+            ))}
+          {tab === 'add' && (
+            <AddPanel
+              units={units}
+              placing={placing}
+              nextTo={selRoom?.label ?? null}
+              onPlace={(k) => {
+                setPlacing(k);
+                if (k) {
+                  step(setTool(draftRef.current, 'select'));
+                  setPlacing(k);
+                  say(`Click on the plan to place: ${k.startsWith('marker:') ? 'marker' : FURNITURE[k]!.label}`);
+                }
+              }}
+              onAddRoom={addRoom}
+            />
+          )}
+          {tab === 'vastu' && <VastuPanel floor={floor} north={doc.north} onSelect={(s) => { setSel(s); setTab('props'); }} />}
+          {tab === 'check' && <CheckPanel floor={floor} />}
         </aside>
       </div>
     </div>

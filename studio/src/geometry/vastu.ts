@@ -1,4 +1,4 @@
-import type { Dir, PlanDoc, Pt, Room, RoomType, Zone } from './types';
+import type { Dir, Floor, PlanDoc, Pt, Room, RoomType, Zone } from './types';
 
 export const DIRS: Dir[] = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
@@ -76,7 +76,7 @@ export interface RoomVerdict {
   text: string;
 }
 
-export function judgeRoom(plan: Pick<PlanDoc, 'rooms' | 'north'>, room: Room): RoomVerdict | null {
+export function judgeRoom(plan: Pick<Floor, 'rooms'> & Pick<PlanDoc, 'north'>, room: Room): RoomVerdict | null {
   const box = planBox(plan.rooms);
   if (!box) return null;
   const zone = zoneOf(box, { x: room.x + room.w / 2, y: room.y + room.h / 2 }, plan.north);

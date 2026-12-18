@@ -1,124 +1,300 @@
-import { useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
-import { formatLength, planBox, roomSizes, ROOM_RULES, wallCorners, type PlanDoc, type Room } from '../geometry';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import {
+  formatLength, judgeItem, judgeMarker, roomSizes, ROOM_RULES, wallCorners, type Floor, type Pt, type Sel, type Snap, type Units,
+} from '../geometry';
+import { FURNITURE, MARKERS, safeColour, symbolMarkup, WALL_TYPES } from '../library';
 
 export type SizeMode = 'inside' | 'centre' | 'outside';
 
-interface Props {
-  plan: PlanDoc;
-  selected: string | null;
-  sizeMode: SizeMode;
-  onSelect: (id: string | null) => void;
-  /** Called while dragging with the room's new position; `done` on release. */
-  onMove: (id: string, x: number, y: number, done: boolean) => void;
+export interface Hit {
+  t: Sel['t'];
+  id: string;
 }
 
-const SNAP = 1 / 12; // drag in whole inches
+export interface Preview {
+  /** Rubber band from the last point to the cursor while drawing walls or measuring. */
+  line?: { a: Pt; b: Pt; label: string };
+  /** Rectangle while drawing a room. */
+  rect?: { x: number; y: number; w: number; h: number; label: string };
+  /** The wall a trim, extend or erase click would act on. */
+  wallId?: string;
+  snap?: Snap | null;
+}
 
-export function PlanView({ plan, selected, sizeMode, onSelect, onMove }: Props) {
+interface Props {
+  floor: Floor;
+  units: Units;
+  north: number;
+  selected: Sel | null;
+  sizeMode: SizeMode;
+  preview: Preview;
+  cursor: string;
+  /** Pointer events in plan feet. `hit` is the object under the pointer, if any. */
+  onDown: (p: Pt, hit: Hit | null, e: RPointerEvent) => void;
+  onMove: (p: Pt, e: RPointerEvent) => void;
+  onUp: (p: Pt, e: RPointerEvent) => void;
+}
+
+export interface PlanViewHandle {
+  fit: () => void;
+  /** Plan feet per screen pixel, for snap distances. */
+  ftPerPx: () => number;
+}
+
+interface View {
+  cx: number;
+  cy: number;
+  /** Screen pixels per foot. */
+  k: number;
+}
+
+const PAL = { line: 'var(--sym-line)', paper: 'var(--bg)', wall: 'var(--wall)' };
+const VERDICT = { good: 'var(--good)', ok: 'var(--ok)', avoid: 'var(--bad)' };
+
+function bounds(f: Floor): { x0: number; y0: number; x1: number; y1: number } | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const add = (x: number, y: number) => {
+    x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+  };
+  for (const r of f.rooms) { add(r.x, r.y); add(r.x + r.w, r.y + r.h); }
+  for (const w of f.walls) for (const [x, y] of wallCorners(w)) add(x, y);
+  for (const i of f.items) { add(i.x - i.w / 2, i.y - i.d / 2); add(i.x + i.w / 2, i.y + i.d / 2); }
+  return x0 === Infinity ? null : { x0, y0, x1, y1 };
+}
+
+export const PlanView = forwardRef<PlanViewHandle, Props>(function PlanView(props, ref) {
+  const { floor, units, north, selected, sizeMode, preview, cursor, onDown, onMove, onUp } = props;
   const svg = useRef<SVGSVGElement>(null);
-  const drag = useRef<{ id: string; dx: number; dy: number; x: number; y: number; moved: boolean } | null>(null);
-  const [frame, setFrame] = useState<string | null>(null);
+  const [size, setSize] = useState({ w: 800, h: 600 });
+  const [view, setView] = useState<View>({ cx: 15, cy: 15, k: 20 });
+  const pan = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
+  const touches = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d: number; k: number } | null>(null);
 
-  // Frame the plan once per room count, so dragging does not shift the view.
-  const view = useMemo(() => {
-    const b = planBox(plan.rooms) ?? { x: 0, y: 0, w: 30, h: 30 };
-    const m = 4;
-    return `${b.x - m} ${b.y - m} ${b.w + 2 * m} ${b.h + 2 * m}`;
-  }, [plan.rooms.length, frame]);
-
-  const toPlan = (e: { clientX: number; clientY: number }) => {
+  useLayoutEffect(() => {
     const el = svg.current;
-    const m = el?.getScreenCTM();
-    if (!el || !m) return { x: 0, y: 0 };
-    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
-    return { x: p.x, y: p.y };
+    if (!el) return;
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth || 800, h: el.clientHeight || 600 }));
+    ro.observe(el);
+    setSize({ w: el.clientWidth || 800, h: el.clientHeight || 600 });
+    return () => ro.disconnect();
+  }, []);
+
+  const fit = useCallback(() => {
+    const b = bounds(floor) ?? { x0: 0, y0: 0, x1: 30, y1: 30 };
+    const m = 3;
+    const k = Math.max(2, Math.min(200, Math.min(size.w / (b.x1 - b.x0 + 2 * m), size.h / (b.y1 - b.y0 + 2 * m))));
+    setView({ cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, k });
+  }, [floor, size]);
+
+  // Frame the floor when it is first shown or the window size changes.
+  const framed = useRef<string>('');
+  useEffect(() => {
+    const key = `${floor.id}|${size.w}|${size.h}`;
+    if (framed.current !== key) {
+      framed.current = key;
+      fit();
+    }
+  }, [floor.id, size, fit]);
+
+  useImperativeHandle(ref, () => ({ fit, ftPerPx: () => 1 / view.k }), [fit, view.k]);
+
+  const vb = { x: view.cx - size.w / 2 / view.k, y: view.cy - size.h / 2 / view.k, w: size.w / view.k, h: size.h / view.k };
+  const toPlan = (e: { clientX: number; clientY: number }): Pt => {
+    const r = svg.current!.getBoundingClientRect();
+    return { x: vb.x + (e.clientX - r.left) / view.k, y: vb.y + (e.clientY - r.top) / view.k };
   };
 
-  const down = (e: RPointerEvent, r: Room) => {
-    e.stopPropagation();
-    onSelect(r.id);
-    const p = toPlan(e);
-    drag.current = { id: r.id, dx: p.x - r.x, dy: p.y - r.y, x: r.x, y: r.y, moved: false };
-    (e.target as Element).setPointerCapture(e.pointerId);
-  };
-  const move = (e: RPointerEvent) => {
-    const d = drag.current;
-    if (!d) return;
-    const p = toPlan(e);
-    const x = Math.round((p.x - d.dx) / SNAP) * SNAP;
-    const y = Math.round((p.y - d.dy) / SNAP) * SNAP;
-    if (x === d.x && y === d.y) return;
-    d.x = x;
-    d.y = y;
-    d.moved = true;
-    onMove(d.id, x, y, false);
-  };
-  const up = () => {
-    const d = drag.current;
-    drag.current = null;
-    if (d?.moved) onMove(d.id, d.x, d.y, true);
+  const zoomAt = (clientX: number, clientY: number, factor: number) => {
+    const r = svg.current!.getBoundingClientRect();
+    setView((v) => {
+      const k = Math.max(2, Math.min(400, v.k * factor));
+      const px = clientX - r.left - size.w / 2;
+      const py = clientY - r.top - size.h / 2;
+      // Keep the point under the pointer still.
+      return { k, cx: v.cx + px / v.k - px / k, cy: v.cy + py / v.k - py / k };
+    });
   };
 
-  const box = planBox(plan.rooms);
-  const fontFor = (r: Room) => Math.max(0.45, Math.min(0.9, r.w / 9, r.h / 4));
+  useEffect(() => {
+    const el = svg.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      if (e.ctrlKey || Math.abs(e.deltaY) >= Math.abs(e.deltaX)) zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));
+      else setView((v) => ({ ...v, cx: v.cx + e.deltaX / v.k }));
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  });
+
+  const hitOf = (t: EventTarget | null): Hit | null => {
+    const el = (t as Element | null)?.closest?.('[data-hit]');
+    const v = el?.getAttribute('data-hit');
+    if (!v) return null;
+    const i = v.indexOf(':');
+    return { t: v.slice(0, i) as Hit['t'], id: v.slice(i + 1) };
+  };
+
+  const down = (e: RPointerEvent<SVGSVGElement>) => {
+    svg.current?.setPointerCapture(e.pointerId);
+    if (e.pointerType === 'touch') {
+      touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.current.size === 2) {
+        const [a, b] = [...touches.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
+        pinch.current = { d: Math.hypot(a.x - b.x, a.y - b.y), k: view.k };
+        pan.current = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, cx: view.cx, cy: view.cy };
+        return;
+      }
+    }
+    const hit = hitOf(e.target);
+    if (e.button === 1 || (e.button === 0 && !hit && cursor === 'grab')) {
+      pan.current = { x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy };
+      return;
+    }
+    onDown(toPlan(e), hit, e);
+  };
+  const move = (e: RPointerEvent<SVGSVGElement>) => {
+    if (e.pointerType === 'touch' && touches.current.has(e.pointerId)) touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch.current && touches.current.size === 2) {
+      const [a, b] = [...touches.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      const k = Math.max(2, Math.min(400, (pinch.current.k * d) / pinch.current.d));
+      const p0 = pan.current!;
+      setView({ k, cx: p0.cx - ((a.x + b.x) / 2 - p0.x) / k, cy: p0.cy - ((a.y + b.y) / 2 - p0.y) / k });
+      return;
+    }
+    if (pan.current) {
+      const p0 = pan.current;
+      setView((v) => ({ ...v, cx: p0.cx - (e.clientX - p0.x) / v.k, cy: p0.cy - (e.clientY - p0.y) / v.k }));
+      return;
+    }
+    onMove(toPlan(e), e);
+  };
+  const up = (e: RPointerEvent<SVGSVGElement>) => {
+    touches.current.delete(e.pointerId);
+    if (touches.current.size < 2) pinch.current = null;
+    if (pan.current) {
+      pan.current = null;
+      return;
+    }
+    onUp(toPlan(e), e);
+  };
+
+  const px = 1 / view.k; // one screen pixel in feet
+  const fs = (n: number) => n * px; // font size from screen pixels
+  const sel = (t: Hit['t'], id: string) => selected?.t === t && selected.id === id;
+  const ctx = { rooms: floor.rooms, north };
 
   return (
-    <div className="plan-wrap">
-      <svg
-        ref={svg}
-        className="plan"
-        viewBox={view}
-        role="img"
-        aria-label={`Floor plan of ${plan.name} with ${plan.rooms.length} rooms`}
-        onPointerDown={() => onSelect(null)}
-        onPointerMove={move}
-        onPointerUp={up}
-        onPointerCancel={up}
-      >
-        <defs>
-          <pattern id="grid" width="1" height="1" patternUnits="userSpaceOnUse">
-            <path d="M1 0H0V1" fill="none" stroke="var(--grid)" strokeWidth="0.02" />
-          </pattern>
-        </defs>
-        <rect x="-500" y="-500" width="1000" height="1000" fill="url(#grid)" />
-        {plan.rooms.map((r) => (
-          <rect
-            key={r.id}
-            data-room={r.id}
-            x={r.x}
-            y={r.y}
-            width={r.w}
-            height={r.h}
-            fill={ROOM_RULES[r.type].colour}
-            fillOpacity={0.55}
-            className={r.id === selected ? 'room sel' : 'room'}
-            onPointerDown={(e) => down(e, r)}
-          />
-        ))}
-        {plan.walls.map((w) => (
-          <polygon key={w.id} points={wallCorners(w).map((p) => p.join(',')).join(' ')} className="wall" />
-        ))}
-        {plan.rooms.map((r) => {
-          const s = roomSizes(r, plan.walls)[sizeMode];
-          const f = fontFor(r);
-          return (
-            <g key={r.id} className="label" style={{ fontSize: f }} pointerEvents="none">
-              <text x={r.x + r.w / 2} y={r.y + r.h / 2 - f * 0.2} textAnchor="middle">{r.label}</text>
-              <text x={r.x + r.w / 2} y={r.y + r.h / 2 + f * 1.05} textAnchor="middle" className="size">
-                {formatLength(s.w, plan.units)} × {formatLength(s.h, plan.units)}
-              </text>
-            </g>
-          );
-        })}
-        {box && (
-          <g transform={`translate(${box.x + box.w + 2.2} ${box.y - 1.5}) rotate(${-plan.north})`} className="north" pointerEvents="none">
-            <circle r="1.1" />
-            <path d="M0 -0.9 L0.4 0.5 L0 0.25 L-0.4 0.5 Z" />
-            <text y="-1.4" textAnchor="middle">N</text>
+    <svg
+      ref={svg}
+      className={`plan cur-${cursor}`}
+      viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
+      role="img"
+      aria-label={`Floor plan, ${floor.name}: ${floor.rooms.length} rooms, ${floor.walls.length} walls, ${floor.items.length} items`}
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={up}
+      onPointerCancel={up}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <defs>
+        <pattern id="grid1" width="1" height="1" patternUnits="userSpaceOnUse">
+          <path d="M1 0H0V1" fill="none" stroke="var(--grid)" strokeWidth={px} />
+        </pattern>
+      </defs>
+      {view.k > 6 && <rect x={vb.x} y={vb.y} width={vb.w} height={vb.h} fill="url(#grid1)" pointerEvents="none" />}
+
+      {floor.rooms.map((r) => (
+        <rect key={r.id} data-hit={`room:${r.id}`} x={r.x} y={r.y} width={r.w} height={r.h} fill={ROOM_RULES[r.type].colour} fillOpacity={0.5} className={sel('room', r.id) ? 'room sel' : 'room'} strokeWidth={2 * px} strokeDasharray={`${6 * px} ${4 * px}`} />
+      ))}
+
+      {floor.walls.map((w) => (
+        <polygon
+          key={w.id}
+          data-hit={`wall:${w.id}`}
+          points={wallCorners(w).map((p) => p.join(',')).join(' ')}
+          className={`wall${sel('wall', w.id) ? ' sel' : ''}${preview.wallId === w.id ? ' target' : ''}${w.type && WALL_TYPES[w.type]?.cut === 'structural' ? ' rcc' : ''}`}
+          strokeWidth={2 * px}
+        />
+      ))}
+
+      {floor.items.map((it) => {
+        const F = FURNITURE[it.kind];
+        if (!F) return null;
+        const v = judgeItem(ctx, it);
+        return (
+          <g key={it.id} data-hit={`item:${it.id}`} transform={`translate(${it.x} ${it.y}) rotate(${it.rot})${it.flip ? ' scale(-1 1)' : ''}`} className={sel('item', it.id) ? 'item sel' : 'item'}>
+            <g dangerouslySetInnerHTML={{ __html: symbolMarkup(F.draw, it.w, it.d, safeColour(it.colour, F.colour), view.k, PAL) }} />
+            {sel('item', it.id) && <rect x={-it.w / 2 - 3 * px} y={-it.d / 2 - 3 * px} width={it.w + 6 * px} height={it.d + 6 * px} fill="none" stroke="var(--sel)" strokeWidth={2 * px} strokeDasharray={`${5 * px} ${3 * px}`} />}
+            {v && <circle cx={it.w / 2 - 6 * px} cy={-it.d / 2 + 6 * px} r={4 * px} fill={VERDICT[v.verdict]} stroke="#fff" strokeWidth={px} />}
           </g>
-        )}
-      </svg>
-      <button type="button" className="ghost fit" onClick={() => setFrame(String(Date.now()))} title="Fit the plan to the view">Fit</button>
-    </div>
+        );
+      })}
+
+      {floor.marks.map((m) => {
+        const M = MARKERS[m.kind];
+        if (!M) return null;
+        const v = judgeMarker(ctx, m);
+        const r = 11 * px;
+        return (
+          <g key={m.id} data-hit={`mark:${m.id}`} transform={`translate(${m.x} ${m.y})`} className="mark">
+            <circle r={r} fill={v ? VERDICT[v.verdict] : 'var(--muted)'} stroke={sel('mark', m.id) ? 'var(--sel)' : '#fff'} strokeWidth={(sel('mark', m.id) ? 3 : 1.5) * px} />
+            <text y={4 * px} textAnchor="middle" fontSize={fs(11)} fill="#fff" fontWeight={700} pointerEvents="none">{M.label.slice(0, 2)}</text>
+          </g>
+        );
+      })}
+
+      {floor.rooms.map((r) => {
+        const s = roomSizes(r, floor.walls)[sizeMode];
+        const f = Math.min(fs(13), r.w / 8, r.h / 3);
+        if (f * view.k < 6) return null;
+        return (
+          <g key={r.id} className="label" style={{ fontSize: f }} pointerEvents="none">
+            <text x={r.x + r.w / 2} y={r.y + r.h / 2 - f * 0.15} textAnchor="middle">{r.label}</text>
+            <text x={r.x + r.w / 2} y={r.y + r.h / 2 + f * 1.1} textAnchor="middle" className="size">
+              {formatLength(s.w, units)} × {formatLength(s.h, units)}
+            </text>
+          </g>
+        );
+      })}
+
+      {preview.rect && (
+        <g pointerEvents="none">
+          <rect x={preview.rect.x} y={preview.rect.y} width={preview.rect.w} height={preview.rect.h} className="ghost" strokeWidth={2 * px} strokeDasharray={`${6 * px} ${4 * px}`} />
+          <text x={preview.rect.x + preview.rect.w / 2} y={preview.rect.y - 6 * px} textAnchor="middle" fontSize={fs(12)} className="tip">{preview.rect.label}</text>
+        </g>
+      )}
+      {preview.line && (
+        <g pointerEvents="none">
+          <line x1={preview.line.a.x} y1={preview.line.a.y} x2={preview.line.b.x} y2={preview.line.b.y} className="ghost" strokeWidth={2 * px} strokeDasharray={`${6 * px} ${4 * px}`} />
+          <text x={(preview.line.a.x + preview.line.b.x) / 2} y={(preview.line.a.y + preview.line.b.y) / 2 - 8 * px} textAnchor="middle" fontSize={fs(12)} className="tip">{preview.line.label}</text>
+        </g>
+      )}
+      {preview.snap && (
+        <g transform={`translate(${preview.snap.x} ${preview.snap.y})`} pointerEvents="none" className="snap">
+          <rect x={-5 * px} y={-5 * px} width={10 * px} height={10 * px} strokeWidth={2 * px} />
+          <text x={8 * px} y={-8 * px} fontSize={fs(11)}>{preview.snap.kind}</text>
+        </g>
+      )}
+
+      <g transform={`translate(${vb.x + vb.w - 34 * px} ${vb.y + 40 * px}) rotate(${-north})`} className="north" pointerEvents="none">
+        <circle r={16 * px} strokeWidth={px} />
+        <path d={`M0 ${-13 * px} L${6 * px} ${7 * px} L0 ${3 * px} L${-6 * px} ${7 * px} Z`} />
+        <text y={-20 * px} textAnchor="middle" fontSize={fs(12)}>N</text>
+      </g>
+      <g transform={`translate(${vb.x + 16 * px} ${vb.y + vb.h - 16 * px})`} pointerEvents="none" className="scale">
+        {(() => {
+          const ft = [1, 2, 5, 10, 20, 50].find((n) => n * view.k >= 60) ?? 100;
+          return (
+            <>
+              <path d={`M0 ${-4 * px}V0H${ft}V${-4 * px}`} fill="none" strokeWidth={1.5 * px} />
+              <text x={ft / 2} y={-6 * px} textAnchor="middle" fontSize={fs(11)}>{formatLength(ft, units)}</text>
+            </>
+          );
+        })()}
+      </g>
+    </svg>
   );
-}
+});

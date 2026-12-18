@@ -13,7 +13,7 @@ describe('local project store', () => {
     expect(await s.save(p.id, doc, 1)).toBe(2);
     const back = await s.get(p.id);
     expect(back).toMatchObject({ name: 'H903 measured', revision: 2 });
-    expect(back.doc.rooms).toHaveLength(9);
+    expect(back.doc.floors[0]!.rooms).toHaveLength(9);
   });
 
   it('refuses a save from an out-of-date copy', async () => {

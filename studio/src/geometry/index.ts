@@ -6,3 +6,7 @@ export * from './edit';
 export * from './vastu';
 export * from './sample';
 export * from './doc';
+export * from './items';
+export * from './snap';
+export * from './draft';
+export * from './floorOps';

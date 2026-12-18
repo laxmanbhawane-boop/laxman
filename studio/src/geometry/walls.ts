@@ -1,4 +1,4 @@
-import type { PlanDoc, Room, Wall } from './types';
+import type { Floor, Room, Wall } from './types';
 import { exact } from './units';
 
 /** Rooms closer than this (in feet) are open to each other: no wall between them. */
@@ -112,14 +112,27 @@ export function wallsFromRooms(rooms: Room[], outerT: number, newId: () => strin
       }
     }
   }
-  return mergePieces(pieces).map((p) => ({
-    id: newId(),
-    x1: p.hz ? p.a : p.line,
-    y1: p.hz ? p.line : p.a,
-    x2: p.hz ? p.b : p.line,
-    y2: p.hz ? p.line : p.b,
-    t: p.t,
-  }));
+  return mergePieces(pieces).map((p) => {
+    const type = wallTypeFor(p.t);
+    return {
+      id: newId(),
+      x1: p.hz ? p.a : p.line,
+      y1: p.hz ? p.line : p.a,
+      x2: p.hz ? p.b : p.line,
+      y2: p.hz ? p.line : p.b,
+      t: p.t,
+      ...(type ? { type } : {}),
+      fromRoom: true as const,
+    };
+  });
+}
+
+/** The usual wall type for a thickness: 9 inch brick outside, 4.5 inch inside. */
+export function wallTypeFor(t: number): string | undefined {
+  if (Math.abs(t - 0.75) < 1e-6) return 'brick9';
+  if (Math.abs(t - 0.375) < 1e-6) return 'brick45';
+  if (Math.abs(t - 0.5) < 1e-6) return 'aac6';
+  return undefined;
 }
 
 /** Join pieces on the same line with the same thickness that overlap or touch. */
@@ -209,7 +222,7 @@ export interface PlanIssue {
  * Drawing checks: walls cutting into rooms, room edges with no wall and no
  * neighbour, and rooms drawn on top of each other.
  */
-export function checkPlan(plan: Pick<PlanDoc, 'rooms' | 'walls'>): PlanIssue[] {
+export function checkPlan(plan: Pick<Floor, 'rooms' | 'walls'>): PlanIssue[] {
   const issues: PlanIssue[] = [];
   const { rooms, walls } = plan;
   for (const w of walls) {

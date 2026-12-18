@@ -44,6 +44,7 @@ export type EditResult = { ok: true; walls: Wall[]; message: string } | { ok: fa
 export function trimWall(walls: Wall[], id: string, pick: Pt, newId: () => string): EditResult {
   const o = walls.find((w) => w.id === id);
   if (!o) return { ok: false, message: 'No such wall' };
+  const L = Math.hypot(o.x2 - o.x1, o.y2 - o.y1) || 1;
   const tc = Math.max(0, Math.min(1, along(o, pick)));
   let lo: number | null = null;
   let hi: number | null = null;
@@ -52,20 +53,20 @@ export function trimWall(walls: Wall[], id: string, pick: Pt, newId: () => strin
     const x = crossing(o, b);
     if (!x) continue;
     const [t, s] = x;
-    if (s < -EPS || s > 1 + EPS || t <= EPS || t >= 1 - EPS) continue;
-    if (t < tc && (lo === null || t > lo)) lo = t;
-    if (t > tc && (hi === null || t < hi)) hi = t;
+    if (s < -EPS || s > 1 + EPS) continue;
+    // A wall this one ends against (within half its thickness) also bounds the trim.
+    const reach = b.t / 2 / L + EPS;
+    if (t < tc && t > -reach && (lo === null || t > lo)) lo = t;
+    if (t > tc && t < 1 + reach && (hi === null || t < hi)) hi = t;
   }
-  const rest = walls.filter((w) => w !== o);
-  const L = Math.hypot(o.x2 - o.x1, o.y2 - o.y1);
-  if (lo === null && hi === null) return { ok: true, walls: rest, message: 'Removed: it crosses no other wall' };
+  if (lo === null && hi === null) return { ok: true, walls: walls.filter((w) => w !== o), message: 'Removed: it crosses no other wall' };
   const keep: Wall[] = [];
-  if (lo !== null) keep.push(piece(o, 0, lo, newId()));
-  if (hi !== null) keep.push(piece(o, hi, 1, newId()));
-  const idx = walls.indexOf(o);
+  if (lo !== null && lo > EPS) keep.push(piece(o, 0, lo, newId()));
+  if (hi !== null && hi < 1 - EPS) keep.push(piece(o, hi, 1, newId()));
   const out = [...walls];
-  out.splice(idx, 1, ...keep);
-  return { ok: true, walls: out, message: `Trimmed ${exact(((hi ?? 1) - (lo ?? 0)) * L)} ft` };
+  out.splice(walls.indexOf(o), 1, ...keep);
+  if (!keep.length) return { ok: true, walls: out, message: 'Removed the whole wall: it runs between the walls on either side' };
+  return { ok: true, walls: out, message: `Trimmed ${exact((Math.min(hi ?? 1, 1) - Math.max(lo ?? 0, 0)) * L)} ft` };
 }
 
 /**

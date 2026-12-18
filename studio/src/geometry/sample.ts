@@ -1,4 +1,4 @@
-import type { PlanDoc, Room, RoomType } from './types';
+import type { Floor, PlanDoc, Room, RoomType } from './types';
 import { wallsFromRooms } from './walls';
 
 export const PARTITION = 0.375; // 4.5 inch brick
@@ -31,5 +31,15 @@ export function samplePlan(): PlanDoc {
       rooms.push({ id: id(), type, label, x: at(cols, ci), y: at(rows, ri), w: cols[ci] as number, h: rows[ri] as number }),
     ),
   );
-  return { v: 1, name: 'Flat H903 (sketch)', units: 'ft', north: 0, wallT: OUTER, rooms, walls: wallsFromRooms(rooms, OUTER, idMaker('w')) };
+  const floor = newFloor('f1', 'Flat', rooms, OUTER);
+  // The main door on the west wall of the living room, opening inwards.
+  const living = rooms[3] as Room;
+  floor.items.push({ id: 'i1', kind: 'mdoor', x: living.x - OUTER / 2, y: living.y + living.h / 2, w: 3.5, d: OUTER, rot: 90 });
+  floor.marks.push({ id: 'm1', kind: 'door', x: living.x - OUTER / 2, y: living.y + living.h / 2 });
+  return { v: 2, name: 'Flat H903 (sketch)', units: 'ft', north: 0, wallT: OUTER, floors: [floor] };
+}
+
+/** A floor with walls built round its rooms, and walls that follow the rooms. */
+export function newFloor(id: string, name: string, rooms: Room[], wallT: number): Floor {
+  return { id, name, height: 10, rooms, walls: wallsFromRooms(rooms, wallT, idMaker('w')), items: [], marks: [], autoWalls: true };
 }

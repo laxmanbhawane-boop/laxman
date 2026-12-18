@@ -100,7 +100,7 @@ describe('walls from inside sizes', () => {
   });
 
   it('builds the H903 sketch with every edge on a wall face and nothing cutting into a room', () => {
-    const plan = samplePlan();
+    const plan = { ...samplePlan().floors[0]!, north: 0 };
     expect(plan.rooms).toHaveLength(9);
     expect(checkPlan(plan)).toEqual([]);
     for (const r of plan.rooms) {
@@ -115,14 +115,14 @@ describe('walls from inside sizes', () => {
   });
 
   it('keeps inside sizes exact when the outer wall thickness changes', () => {
-    const plan = samplePlan();
+    const plan = { ...samplePlan().floors[0]!, north: 0 };
     const thick = wallsFromRooms(plan.rooms, 1, idMaker('w'));
     for (const r of plan.rooms) expect(roomSizes(r, thick).inside).toEqual({ w: r.w, h: r.h });
     expect(checkPlan({ rooms: plan.rooms, walls: thick })).toEqual([]);
   });
 
   it('closes outer corners: the outside size of the whole flat is exact', () => {
-    const plan = samplePlan();
+    const plan = { ...samplePlan().floors[0]!, north: 0 };
     const xs = plan.walls.flatMap((w) => (w.y1 === w.y2 ? [w.x1, w.x2] : [w.x1 - w.t / 2, w.x1 + w.t / 2]));
     const ys = plan.walls.flatMap((w) => (w.x1 === w.x2 ? [w.y1, w.y2] : [w.y1 - w.t / 2, w.y1 + w.t / 2]));
     expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(32.75 + 1.5, 9);
@@ -151,6 +151,25 @@ describe('trim and extend', () => {
     if (!r.ok) return;
     const hs = r.walls.filter((w) => w.y1 === 5 && w.y2 === 5);
     expect(hs.map((w) => [w.x1, w.x2])).toEqual([[0, 5], [15, 20]]);
+  });
+  it('removes a partition piece that runs between two walls it ends against', () => {
+    const walls: Wall[] = [
+      { id: 'top', x1: 0, y1: 0, x2: 20, y2: 0, t: 0.375 },
+      { id: 'bottom', x1: 0, y1: 10, x2: 20, y2: 10, t: 0.375 },
+      { id: 'v', x1: 10, y1: 0.1875, x2: 10, y2: 9.8125, t: 0.375 },
+    ];
+    const r = trimWall(walls, 'v', { x: 10, y: 5 }, idMaker('n'));
+    expect(r.ok && r.walls.map((w) => w.id)).toEqual(['top', 'bottom']);
+    expect(r.message).toMatch(/whole wall/);
+  });
+  it('keeps the far piece when only one end is bounded', () => {
+    const walls: Wall[] = [
+      { id: 'top', x1: 0, y1: 0, x2: 20, y2: 0, t: 0.375 },
+      { id: 'mid', x1: 0, y1: 5, x2: 20, y2: 5, t: 0.375 },
+      { id: 'v', x1: 10, y1: 0.1875, x2: 10, y2: 9, t: 0.375 },
+    ];
+    const r = trimWall(walls, 'v', { x: 10, y: 7 }, idMaker('n'));
+    expect(r.ok && r.walls.find((w) => w.id === 'n1')).toMatchObject({ y1: 0.1875, y2: 5 });
   });
   it('removes a wall that crosses nothing', () => {
     const r = trimWall([{ id: 'a', x1: 0, y1: 0, x2: 1, y2: 0, t: 0.375 }], 'a', { x: 0.5, y: 0 }, idMaker('n'));
@@ -182,7 +201,7 @@ describe('Vastu zones', () => {
   });
 
   it('judges the H903 sketch: master south-west and kitchen south-east are good', () => {
-    const plan = samplePlan();
+    const plan = { ...samplePlan().floors[0]!, north: 0 };
     const by = (label: string) => judgeRoom(plan, plan.rooms.find((r) => r.label === label)!)!;
     expect(by('Master bedroom')).toMatchObject({ zone: 'SW', verdict: 'good' });
     expect(by('Kitchen')).toMatchObject({ zone: 'SE', verdict: 'good' });

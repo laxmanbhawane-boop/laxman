@@ -58,7 +58,7 @@ function sideRuns(r: Room, side: Side, rooms: Room[], outerT: number): { a: numb
     cuts.add(n.b);
   }
   const xs = [...cuts].sort((p, q) => p - q);
-  const runs: { a: number; b: number; t: number }[] = [];
+  const runs: { a: number; b: number; t: number; outer: boolean }[] = [];
   for (let i = 0; i + 1 < xs.length; i++) {
     const a = xs[i] as number;
     const b = xs[i + 1] as number;
@@ -69,10 +69,26 @@ function sideRuns(r: Room, side: Side, rooms: Room[], outerT: number): { a: numb
     // t = 0 means no wall: open to the next room, or a room drawn without walls.
     const t = gap === Infinity ? (r.noWalls ? 0 : (r.wallT ?? outerT)) : gap < OPEN_GAP ? 0 : gap;
     const last = runs[runs.length - 1];
-    if (last && Math.abs(last.t - t) < EPS && Math.abs(last.b - a) < EPS) last.b = b;
-    else runs.push({ a, b, t });
+    if (last && Math.abs(last.t - t) < EPS && Math.abs(last.b - a) < EPS && last.outer === (gap === Infinity)) last.b = b;
+    else runs.push({ a, b, t, outer: gap === Infinity });
   }
-  return runs;
+  // A short stretch with no room across, between two partitions, is the top of
+  // the partition between those two rooms (a T junction): carry the partition
+  // across it rather than putting a piece of outer wall there.
+  for (let i = 1; i + 1 < runs.length; i++) {
+    const [p, c, n] = [runs[i - 1]!, runs[i]!, runs[i + 1]!];
+    if (c.outer && c.b - c.a <= MAX_PARTITION + EPS && !p.outer && !n.outer && p.t > 0 && n.t > 0) {
+      c.t = Math.min(p.t, n.t);
+      c.outer = false;
+    }
+  }
+  const merged: { a: number; b: number; t: number }[] = [];
+  for (const r0 of runs) {
+    const last = merged[merged.length - 1];
+    if (last && Math.abs(last.t - r0.t) < EPS && Math.abs(last.b - r0.a) < EPS) last.b = r0.b;
+    else merged.push({ a: r0.a, b: r0.b, t: r0.t });
+  }
+  return merged;
 }
 
 function opposite(s: Side): Side {

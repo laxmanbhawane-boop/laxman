@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { blankPlan, importPrototype, PlanError, readPlan, samplePlan, type PlanDoc } from '../geometry';
+import { blankPlan, importPrototype, myFlatPlan, MY_FLAT_ASSUMPTIONS, PlanError, readPlan, samplePlan, type PlanDoc } from '../geometry';
 import type { ProjectMeta, ProjectStore } from '../data/store';
 import { readFileText } from './files';
 import { ask } from './confirm';
@@ -49,6 +49,7 @@ export function Projects({ store, onOpen }: Props) {
         <h1>My plans</h1>
         <div className="row">
           <button type="button" onClick={() => make(blankPlan())}>New blank plan</button>
+          <button type="button" onClick={() => make(myFlatPlan(), `Rebuilt from your drawing and corrected. Please check: ${MY_FLAT_ASSUMPTIONS.join(' ')}`)}>Open my 9th-floor flat (corrected)</button>
           <button type="button" className="ghost" onClick={() => make(samplePlan())}>Start from the H903 sketch</button>
           <button type="button" className="ghost" onClick={() => file.current?.click()}>Import a plan file</button>
           <input

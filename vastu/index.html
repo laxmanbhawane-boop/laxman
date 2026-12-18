@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vastu flat planner</title>
-<meta name="claude:search" content="A floor plan drawing studio with a Vastu Shastra check, like a simple CAD or architect's planning app. Draw rooms and walls to size in feet-inches or metres, zoom and pan, add dimensions, notes and a large furniture and fittings library, rotate and resize everything, and see the eight Vastu directions over the plan. It lists room areas and rough quantities such as flooring, tiles, paint and bricks, and saves print-ready PDF, PNG or SVG sheets with a title block.">
+<meta name="claude:search" content="A floor plan drawing studio with a Vastu Shastra check, like a simple CAD or architect's planning app. Draw rooms and walls to size in feet-inches or metres, zoom and pan, add dimensions, notes and a large furniture and fittings library, rotate and resize everything, and see the eight Vastu directions over the plan. It lists room areas and rough quantities such as flooring, tiles, paint and bricks, and saves print-ready PDF, PNG or SVG sheets with a title block. It can mirror or turn the whole plan to make a replica facing the other way, and keeps copies of plans.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Yatra+One&family=Mukta:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -138,7 +138,7 @@ footer{color:var(--soft);font-size:14px}
 <button type="button" role="tab" data-tab="props" aria-selected="true">Properties</button>
 <button type="button" role="tab" data-tab="lib" aria-selected="false">Library</button>
 <button type="button" role="tab" data-tab="vastu" aria-selected="false">Vastu</button>
-<button type="button" role="tab" data-tab="file" aria-selected="false">Print & file</button>
+<button type="button" role="tab" data-tab="file" aria-selected="false">File & replica</button>
 <button type="button" role="tab" data-tab="set" aria-selected="false">Settings</button>
 </div>
 
@@ -181,6 +181,14 @@ footer{color:var(--soft);font-size:14px}
 <h2>Plan photo to trace</h2>
 <div class="row"><label class="btn" for="photo">Add plan photo</label><input id="photo" type="file" accept="image/*" hidden><button type="button" id="nophoto" hidden>Remove photo</button></div>
 <p class="hint">The photo sits behind the drawing. Tap it to move it, scale it from its corner, fade it, then lock it.</p>
+<h2>Replica: mirror or turn the whole plan</h2>
+<p class="hint">Make the same flat facing the other way in one click, like the twin flat across the lobby. North stays where it is, so the Vastu check updates for the new layout.</p>
+<div class="row"><button type="button" data-xf="mx">Mirror left ↔ right</button><button type="button" data-xf="my">Mirror top ↕ bottom</button></div>
+<div class="row"><button type="button" data-xf="r90">Turn 90° clockwise</button><button type="button" data-xf="r270">Turn 90° anticlockwise</button><button type="button" data-xf="r180">Turn 180°</button></div>
+<label class="chk"><input type="checkbox" id="xf-keep" checked> Keep the original in My plans first</label>
+<h2>My plans in this browser</h2>
+<div class="row"><button type="button" id="pl-save">Save a copy of this plan</button></div>
+<ul class="items" id="plans"></ul>
 <h2>Start again</h2>
 <div class="row"><button type="button" id="newp">New blank plan</button><button type="button" id="sample">Load H903 sketch</button></div>
 </div>
@@ -452,6 +460,15 @@ const ex=S.walls.filter(w=>!arcOf(w));const thick=(onOuter)=>onOuter?S.wt:.375;
 for(const y in H){const cut=ex.filter(w=>Math.abs(w.y1-y)<.02&&Math.abs(w.y2-y)<.02).map(w=>[Math.min(w.x1,w.x2),Math.max(w.x1,w.x2)]);for(const[a,b]of minus(merge(H[y]),cut))out.push({id:nid('w'),x1:a,y1:+y,x2:b,y2:+y,t:thick(fb&&(Math.abs(y-fb.y)<.02||Math.abs(y-fb.y-fb.h)<.02)),bulge:0})}
 for(const x in V){const cut=ex.filter(w=>Math.abs(w.x1-x)<.02&&Math.abs(w.x2-x)<.02).map(w=>[Math.min(w.y1,w.y2),Math.max(w.y1,w.y2)]);for(const[a,b]of minus(merge(V[x]),cut))out.push({id:nid('w'),x1:+x,y1:a,x2:+x,y2:b,t:thick(fb&&(Math.abs(x-fb.x)<.02||Math.abs(x-fb.x-fb.w)<.02)),bulge:0})}
 S.walls.push(...out);S.lay.walls=1;return out.length}
+// doors and windows sit in walls: line them up with the nearest wall and take its thickness
+const OPEN=['door','ddoor','window','slide'];
+function segs(){const a=[];for(const w of S.walls)if(!arcOf(w))a.push([w.x1,w.y1,w.x2,w.y2,w.t]);
+for(const r of S.rooms)if(!r.nowall&&r.shape!=='ellipse'){const q=radOf(r),X=r.x,Y=r.y,W=r.w,H=r.h;a.push([X+q,Y,X+W-q,Y,.375],[X+W,Y+q,X+W,Y+H-q,.375],[X+q,Y+H,X+W-q,Y+H,.375],[X,Y+q,X,Y+H-q,.375])}return a}
+function host(o,q){let best=null,bd=Math.max(1.2,18/CAM.z);for(const g of segs()){const dx=g[2]-g[0],dy=g[3]-g[1],L=Math.hypot(dx,dy);if(L<o.w*.8)continue;
+let t=((o.x-g[0])*dx+(o.y-g[1])*dy)/(L*L);const half=o.w/2/L;if(t<-half||t>1+half)continue;t=Math.max(half,Math.min(1-half,t));
+const px=g[0]+dx*t,py=g[1]+dy*t,d=Math.hypot(o.x-px,o.y-py);if(d<bd){bd=d;best={px,py,ang:Math.atan2(dy,dx)*180/Math.PI,t:g[4]}}}
+if(!best){o.host=false;return}const a=((best.ang%360)+360)%360,b=(a+180)%360,cur=q.rot||0,df=v=>Math.abs(((v-cur+540)%360)-180);
+o.x=best.px;o.y=best.py;o.rot=Math.round(df(a)<=df(b)?a:b);o.h=Math.max(.3,best.t+.04);o.host=true}
 // snap a wall end onto the nearest wall end or room corner
 function endSnap(x,y,skip){const tol=12/CAM.z;let best=null,bd=tol;const tryP=(a,b)=>{const d=Math.hypot(a-x,b-y);if(d<bd){bd=d;best={x:a,y:b}}};
 for(const w of S.walls){if(w===skip)continue;tryP(w.x1,w.y1);tryP(w.x2,w.y2)}for(const r of S.rooms){tryP(r.x,r.y);tryP(r.x+r.w,r.y);tryP(r.x,r.y+r.h);tryP(r.x+r.w,r.y+r.h)}return best||{x,y}}
@@ -519,7 +536,7 @@ if(L.grid&&!X.exp){const vb=X.vb,step=k>=7?1:k>=1.6?5:10,maj=step*5;let a='',b='
 for(let x=Math.floor(vb.x/step)*step;x<=vb.x+vb.w;x+=step){const s=`M${x} ${vb.y}V${vb.y+vb.h}`;Math.abs(x/maj-Math.round(x/maj))<1e-6?b+=s:a+=s}
 for(let y=Math.floor(vb.y/step)*step;y<=vb.y+vb.h;y+=step){const s=`M${vb.x} ${y}H${vb.x+vb.w}`;Math.abs(y/maj-Math.round(y/maj))<1e-6?b+=s:a+=s}
 h+=`<path d="${a}" stroke="${P.grid}" stroke-width="${1/k}" fill="none"/><path d="${b}" stroke="${P.gridb}" stroke-width="${1/k}" fill="none"/>`}
-if(L.photo&&S.photo&&IMG){const p=S.photo;h+=`<image href="${IMG}" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" preserveAspectRatio="none" opacity="${p.op}" ${X.exp?'':`data-k="photo:photo"`} ${p.lock&&!X.exp?'pointer-events="none"':''}/>`}
+if(L.photo&&S.photo&&IMG){const p=S.photo,pcx=p.x+p.w/2,pcy=p.y+p.h/2,sx=p.mx?-1:1,sy=p.my?-1:1;h+=`<image href="${IMG}" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" preserveAspectRatio="none" opacity="${p.op}" transform="rotate(${p.rot||0} ${pcx} ${pcy}) matrix(${sx} 0 0 ${sy} ${(1-sx)*pcx} ${(1-sy)*pcy})" ${X.exp?'':`data-k="photo:photo"`} ${p.lock&&!X.exp?'pointer-events="none"':''}/>`}
 if(L.rooms)for(const r of S.rooms){const t=RT[r.type]||RT.passage;h+=roomShape(r,`${X.exp?'':`data-k="room:${r.id}"`} fill="${r.col||t.c}" fill-opacity="${S.photo&&L.photo?.28:.42}"`)}
 if(L.zones&&fb){const cx=fb.x+fb.w/2,cy=fb.y+fb.h/2,rp=(a,s)=>{a=a*Math.PI/180;return[cx+Math.sin(a)*fb.w/2*s,cy-Math.cos(a)*fb.h/2*s]},cid=X.exp?'fce':'fc';
 h+=`<clipPath id="${cid}"><rect x="${fb.x}" y="${fb.y}" width="${fb.w}" height="${fb.h}"/></clipPath><g clip-path="url(#${cid})" pointer-events="none">`;
@@ -583,7 +600,7 @@ if(o&&SEL.t==='room')s+=`<span>${esc(o.label)} <b>${fmtL(o.w)} \u00d7 ${fmtL(o.h
 if(o&&SEL.t==='furn')s+=`<span>${esc(o.label||FT[o.k].l)} <b>${fmtL(o.w)} \u00d7 ${fmtL(o.h)}, ${o.rot||0}\u00b0</b></span>`;
 if(o&&(SEL.t==='wall'||SEL.t==='dim'))s+=`<span>Length <b>${fmtL(wlen(o))}</b></span>`;
 if(M)s+=`<span>Measured <b>${fmtL(Math.hypot(M.x2-M.x1,M.y2-M.y1))}</b></span>`;
-const tips={select:'Drag to move. Drag empty space to pan. Pinch or wheel to zoom.',pan:'Drag to move around the drawing.',room:'Drag a rectangle to draw a room.',wall:'Drag from one end of the wall to the other. Hold Alt for any angle.',dim:'Drag between two points to add a dimension.',measure:'Drag between two points to measure.',text:'Tap where the note should go.',erase:'Drag along a wall to cut out that part, or tap anything to delete it.'};
+const tips={select:'Drag to move. Doors and windows snap into walls (hold Alt to place freely). Drag empty space to pan. Pinch or wheel to zoom.',pan:'Drag to move around the drawing.',room:'Drag a rectangle to draw a room.',wall:'Drag from one end of the wall to the other. Hold Alt for any angle.',dim:'Drag between two points to add a dimension.',measure:'Drag between two points to measure.',text:'Tap where the note should go.',erase:'Drag along a wall to cut out that part, or tap anything to delete it.'};
 s+=`<span>${tips[TOOL]}</span>`;$('status').innerHTML=s}
 
 // ---------- history ----------
@@ -630,7 +647,7 @@ const z=Math.min(300,Math.max(1.5,act.z0*d/act.d0)),wx=act.cam0.x+(act.c0.x-r.le
 CAM.z=z;CAM.x=wx-(c.x-r.left-r.width/2)/z;CAM.y=wy-(c.y-r.top-r.height/2)/z;render();return}
 if(act.k==='pan'){const dx=e.clientX-act.sx,dy=e.clientY-act.sy;if(Math.abs(dx)+Math.abs(dy)>3)act.moved=true;CAM.x=act.cam0.x-dx/CAM.z;CAM.y=act.cam0.y-dy/CAM.z;render();return}
 act.changed=true;const o=act.o,dx=p.x-(act.p0?act.p0.x:0),dy=p.y-(act.p0?act.p0.y:0),q=act.orig;
-if(act.k==='move'){if(SEL.t==='wall'||SEL.t==='dim'){const sx=snap(dx),sy=snap(dy);o.x1=q.x1+sx;o.y1=q.y1+sy;o.x2=q.x2+sx;o.y2=q.y2+sy}else{o.x=snap(q.x+dx);o.y=snap(q.y+dy)}}
+if(act.k==='move'){if(SEL.t==='wall'||SEL.t==='dim'){const sx=snap(dx),sy=snap(dy);o.x1=q.x1+sx;o.y1=q.y1+sy;o.x2=q.x2+sx;o.y2=q.y2+sy}else{o.x=snap(q.x+dx);o.y=snap(q.y+dy);if(SEL.t==='furn'&&OPEN.includes(FT[o.k]?.d)&&!e.altKey)host(o,q)}}
 else if(act.k==='create'){const sp={x:snap(p.x),y:snap(p.y)};if(act.t==='room'){o.x=Math.min(act.p0.x,sp.x);o.y=Math.min(act.p0.y,sp.y);o.w=Math.abs(sp.x-act.p0.x);o.h=Math.abs(sp.y-act.p0.y)}else{let r=angSnap(o.x1,o.y1,p.x,p.y,e.altKey);r=endSnap(r.x,r.y,o);const r2=endSnap(p.x,p.y,o);if(r2.x!==p.x||r2.y!==p.y)r=r2;o.x2=r.x;o.y2=r.y}}
 else if(act.k==='erase'){act.t1=tOf(act.w,p);render();return}
 else if(act.k==='measure'){const r=angSnap(M.x1,M.y1,p.x,p.y,true);M.x2=r.x;M.y2=r.y}
@@ -706,8 +723,9 @@ if(!o){const A=S.rooms.reduce((s,r)=>s+rArea(r),0);
 h=`<h2>Nothing selected</h2><p class="hint">Tap a room, wall or item to edit it. Draw with the tools above the plan, and add furniture from the Library.</p>
 <div class="verdict">${S.rooms.length} rooms \u00b7 ${S.furn.length} items \u00b7 ${S.walls.length} walls<small>Room area ${fmtA(A)}. North is at ${S.north}\u00b0 on the drawing.</small></div>
 <h2>Add a room</h2><div class="row"><select id="pr-rt" aria-label="Room type">${Object.entries(RT).map(([k,v])=>`<option value="${k}">${v.l}</option>`).join('')}</select><button type="button" class="pri" id="pr-ra">Add</button></div><p class="hint">Or pick the Room tool and drag a rectangle on the plan.</p>
+<h2>Whole plan</h2><div class="row"><button type="button" data-xq="mx">Mirror \u2194</button><button type="button" data-xq="my">Mirror \u2195</button><button type="button" data-xq="r90">Turn 90\u00b0</button></div><p class="hint">Makes the replica facing the other way; the original is kept in My plans (File & replica tab).</p>
 <h2>Walls</h2><p class="hint">Room edges are drawn as walls automatically. To delete a wall, cut an opening or bend a wall, make them editable. Draw extra walls with the Wall tool.</p><button type="button" id="pr-conv"${S.rooms.some(r=>!r.nowall)?'':' disabled'}>Make all room walls editable</button>`;
-box.innerHTML=h;$('pr-ra').onclick=()=>addRoom($('pr-rt').value);$('pr-conv').onclick=()=>{push();const n=convertWalls();update();toast(n+' wall pieces made. Tap one to edit it, or use Erase.')};return}
+box.innerHTML=h;$('pr-ra').onclick=()=>addRoom($('pr-rt').value);$('pr-conv').onclick=()=>{push();const n=convertWalls();update();toast(n+' wall pieces made. Tap one to edit it, or use Erase.')};box.querySelectorAll('[data-xq]').forEach(b=>b.onclick=()=>document.querySelector(`[data-xf="${b.dataset.xq}"]`).click());return}
 const common=`<div class="row"><button type="button" id="pr-dup">Copy</button><button type="button" id="pr-front">To front</button><button type="button" id="pr-back">To back</button></div><label class="chk"><input type="checkbox" id="pr-lock" ${o.lock?'checked':''}> Lock in place</label><button type="button" id="pr-del">Delete</button>`;
 if(SEL.t==='room'){const e=evalRoom(o),t=RT[o.type]||RT.passage;
 h=`<h2>Room</h2><div class="f">${`<label>Name<input id="pr-name" type="text" value="${esc(o.label)}"></label>`}</div>
@@ -728,7 +746,7 @@ h=`<h2>${esc(F.l)}</h2><div class="f"><label>Name<input id="pr-name" type="text"
 <div class="g2">${inp('pr-w','Width',lenIn(o.w))}${inp('pr-h','Length',lenIn(o.h))}</div>
 <div class="g2"><label>Rotation (degrees)<input id="pr-rot" type="number" step="1" value="${o.rot||0}"></label><label>Colour<input type="color" id="pr-col" value="${o.col||F.c}"></label></div>
 <div class="row"><button type="button" id="pr-r90">Rotate 90\u00b0</button><button type="button" id="pr-r15">+15\u00b0</button><button type="button" id="pr-flip">Flip</button></div>
-${verdictBox(e,F.t)}<p class="hint">Drag the round handle to rotate and the square one to resize. Standard size ${fmtL(F.s[0])} \u00d7 ${fmtL(F.s[1])}.</p>${common}`;box.innerHTML=h;
+${OPEN.includes(F.d)?`<p class="hint">${o.host?'Sitting in a wall: it cuts the opening and matches the wall thickness. Rotate 180\u00b0 or Flip to change the swing.':'Drag it onto a wall and it snaps in, lines up and cuts the opening.'}</p>`:''}${verdictBox(e,F.t)}<p class="hint">Drag the round handle to rotate and the square one to resize. Standard size ${fmtL(F.s[0])} \u00d7 ${fmtL(F.s[1])}.</p>${common}`;box.innerHTML=h;
 bindTxt('pr-name',v=>o.label=v);bindLen('pr-w',v=>o.w=Math.max(.1,v));bindLen('pr-h',v=>o.h=Math.max(.1,v));
 $('pr-rot').onchange=ev=>{push();o.rot=((Math.round(+ev.target.value||0)%360)+360)%360;update()};$('pr-r90').onclick=()=>rotSel(90);$('pr-r15').onclick=()=>rotSel(15);$('pr-flip').onclick=()=>{push();o.flip=!o.flip;update()}}
 else if(SEL.t==='wall'){const a=Math.round(Math.atan2(o.y2-o.y1,o.x2-o.x1)*180/Math.PI);
@@ -862,6 +880,34 @@ push();const fb=contentBox(),w=Math.max(30,fb.w);S.photo={x:fb.x,y:fb.y,w,h:w*im
 $('nophoto').onclick=()=>{SEL={t:'photo',id:'photo'};delSel()};
 $('newp').onclick=()=>{push();S=BLANK();SEL=null;fit();update();toast('Blank plan. Pick the Room tool and drag to draw. Undo brings the old plan back.')};
 $('sample').onclick=()=>{push();S=SAMPLE();SEL=null;fit();update()};
+
+// ---------- replica: mirror / rotate the whole plan ----------
+function xform(kind){const b=contentBox(),cx=b.x+b.w/2,cy=b.y+b.h/2,mir=kind==='mx'||kind==='my',turn={r90:90,r180:180,r270:270}[kind]||0;
+const P=(x,y)=>kind==='mx'?[2*cx-x,y]:kind==='my'?[x,2*cy-y]:kind==='r90'?[cx-(y-cy),cy+(x-cx)]:kind==='r270'?[cx+(y-cy),cy-(x-cx)]:[2*cx-x,2*cy-y];
+const rot=r=>kind==='mx'?(360-r)%360:kind==='my'?(540-r)%360:((r+turn)%360);
+for(const o of S.rooms){const a=P(o.x,o.y),c=P(o.x+o.w,o.y+o.h);o.x=Math.min(a[0],c[0]);o.y=Math.min(a[1],c[1]);o.w=Math.abs(c[0]-a[0]);o.h=Math.abs(c[1]-a[1])}
+for(const o of[...S.walls,...S.dims]){[o.x1,o.y1]=P(o.x1,o.y1);[o.x2,o.y2]=P(o.x2,o.y2);if(mir){if('bulge'in o)o.bulge=-(o.bulge||0);if('off'in o)o.off=-o.off}}
+for(const f of S.furn){[f.x,f.y]=P(f.x,f.y);f.rot=rot(f.rot||0);if(mir)f.flip=!f.flip}
+for(const t of S.texts){const tw=t.t.length*t.s*.55,c=P(t.x+tw/2,t.y-t.s/2);t.x=c[0]-tw/2;t.y=c[1]+t.s/2}
+for(const m of S.marks)[m.x,m.y]=P(m.x,m.y);
+const ph=S.photo;if(ph){const c=P(ph.x+ph.w/2,ph.y+ph.h/2);ph.x=c[0]-ph.w/2;ph.y=c[1]-ph.h/2;if(mir){ph.rot=(360-(ph.rot||0))%360;if(kind==='mx')ph.mx=!ph.mx;else ph.my=!ph.my}else ph.rot=((ph.rot||0)+turn)%360}}
+const badCount=()=>{let n=0;for(const r of S.rooms){const e=evalRoom(r);if(e&&e.v==='bad')n++}for(const f of S.furn){const e=evalFurn(f);if(e&&e.v==='bad')n++}for(const m of S.marks){const e=evalMark(m);if(e&&e.v==='bad')n++}return n};
+document.querySelectorAll('[data-xf]').forEach(b=>b.onclick=()=>{const kind=b.dataset.xf;if($('xf-keep').checked)savePlan(true);const before=badCount();push();xform(kind);
+const label={mx:'mirrored left to right',my:'mirrored top to bottom',r90:'turned 90\u00b0 clockwise',r270:'turned 90\u00b0 anticlockwise',r180:'turned 180\u00b0'}[kind];
+if(kind==='mx'||kind==='my'||kind==='r180')S.name=(S.name||'Plan').replace(/ \((mirror|turned)[^)]*\)$/,'')+(kind==='r180'?' (turned)':' (mirror)');
+SEL=null;fit();update();const after=badCount();toast(`Plan ${label}. Things to fix: ${before} before, ${after} now.${$('xf-keep').checked?' The original is in My plans.':''}`)});
+// ---------- my plans in this browser ----------
+const PK='vastu-studio-plans';
+function plans(){try{return JSON.parse(localStorage.getItem(PK))||[]}catch(e){return[]}}
+function savePlan(quiet){const list=plans(),d=new Date();list.unshift({id:'p'+Date.now(),name:S.name||'Plan',at:d.toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),data:JSON.parse(JSON.stringify(S))});
+try{localStorage.setItem(PK,JSON.stringify(list.slice(0,30)));if(!quiet)toast('Saved in My plans')}catch(e){toast('Browser storage is full: save a project file instead.')}planList()}
+let delArm=null;
+function planList(){const list=plans();$('plans').innerHTML=list.length?list.map(p=>`<li><div>${esc(p.name)}<small>${esc(p.at)} \u00b7 ${p.data.rooms.length} rooms</small></div><div class="row" style="flex-wrap:nowrap"><button type="button" data-po="${esc(p.id)}">Open</button><button type="button" data-pd="${esc(p.id)}">${delArm===p.id?'Sure?':'Delete'}</button></div></li>`).join(''):'<li><small>No saved plans yet. Save a copy before you try changes.</small></li>'}
+$('pl-save').onclick=()=>savePlan();
+$('plans').onclick=e=>{const b=e.target.closest('button');if(!b)return;const list=plans();
+if(b.dataset.po){const p=list.find(x=>x.id===b.dataset.po);if(!p)return;push();S=norm(JSON.parse(JSON.stringify(p.data)));if(S.photo&&!IMG)S.photo=null;SEL=null;fit();update();toast('Opened '+p.name+'. Undo goes back.')}
+if(b.dataset.pd){if(delArm!==b.dataset.pd){delArm=b.dataset.pd;planList();return}delArm=null;try{localStorage.setItem(PK,JSON.stringify(list.filter(x=>x.id!==b.dataset.pd)))}catch(_){}planList()}};
+planList();
 
 // ---------- start ----------
 function norm(o){const b=SAMPLE();const n={...b,...o,lay:{...b.lay,...(o.lay||{})}};for(const k of['rooms','walls','furn','dims','texts','marks'])n[k]=Array.isArray(o[k])?o[k]:[];n.v=3;return n}

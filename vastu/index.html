@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vastu flat planner</title>
-<meta name="claude:search" content="A floor plan drawing studio with a Vastu Shastra check, like a simple CAD or architect's planning app. Draw rooms and walls to size in feet-inches or metres, zoom and pan, add dimensions, notes and a large furniture and fittings library, rotate and resize everything, and see the eight Vastu directions over the plan. It lists room areas and rough quantities such as flooring, tiles, paint and bricks, and saves print-ready PDF, PNG or SVG sheets with a title block. It mirrors or turns whole plans, has wall types such as brick, AAC, RCC and gypsum with cutting advice, floor and furniture materials with uploaded textures, inside, centre and outside room sizes, a 3D view with elevations, multiple floors of a building, and a bill of quantities with editable rates and a cost estimate. A drawing check finds and fixes overlaps, smart guides align objects, and it records orbit or walkthrough videos and lets you walk inside.">
+<meta name="claude:search" content="A floor plan drawing studio with a Vastu Shastra check, like a simple CAD or architect's planning app. Draw rooms and walls to size in feet-inches or metres, zoom and pan, add dimensions, notes and a large furniture and fittings library, rotate and resize everything, and see the eight Vastu directions over the plan. It lists room areas and rough quantities such as flooring, tiles, paint and bricks, and saves print-ready PDF, PNG or SVG sheets with a title block. It mirrors or turns whole plans, has wall types such as brick, AAC, RCC and gypsum with cutting advice, floor and furniture materials with uploaded textures, inside, centre and outside room sizes, a 3D view with elevations, multiple floors of a building, and a bill of quantities with editable rates and a cost estimate. A drawing check finds and fixes overlaps, smart guides align objects, and it records orbit or walkthrough videos and lets you walk inside, with electrical and plumbing layouts, stairs between floors, a sun study, and DXF, STL and GLB exports.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Mukta:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -131,6 +131,7 @@ footer{color:var(--soft);font-size:14px}
 <button type="button" data-tool="measure" title="Measure a distance (M)"><svg viewBox="0 0 24 24"><rect x="2" y="8" width="20" height="8" stroke="currentColor" stroke-width="2" fill="none"/><path d="M6 8v4M10 8v3M14 8v4M18 8v3" stroke="currentColor" stroke-width="2"/></svg>Measure</button>
 <button type="button" data-tool="text" title="Add a note (T)"><svg viewBox="0 0 24 24"><path d="M5 5h14M12 5v15" stroke="currentColor" stroke-width="2.5"/></svg>Text</button>
 <button type="button" data-tool="arc" title="Curved wall: drag from one end to the other, then bend it with the diamond (C)"><svg viewBox="0 0 24 24"><path d="M3 19Q12 1 21 19" stroke="currentColor" stroke-width="3.5" fill="none"/></svg>Curved wall</button>
+<button type="button" data-tool="line" title="Pipe or wire: drag from point to point (L)"><svg viewBox="0 0 24 24"><path d="M3 18H12V6H21" stroke="currentColor" stroke-width="2.5" stroke-dasharray="4 2" fill="none"/></svg>Pipe / wire</button><select id="lkind" aria-label="Pipe or wire type" style="width:auto;min-height:42px"></select>
 <button type="button" data-tool="erase" title="Erase: drag along a wall to cut out exactly that part, or tap a wall to type the size of the opening (E)"><svg viewBox="0 0 24 24"><path d="M4 15l8-8 7 7-5 5H8z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14 19h7" stroke="currentColor" stroke-width="2"/></svg>Erase</button>
 <span class="sep"></span>
 <button type="button" id="undo" title="Undo (Ctrl+Z)">Undo</button>
@@ -147,8 +148,8 @@ footer{color:var(--soft);font-size:14px}
 <div class="vsw" role="group" aria-label="View"><button type="button" data-view="2d" class="on">2D plan</button><button type="button" data-view="3d">3D view</button></div>
 <div id="v3" hidden><canvas id="c3"></canvas>
 <div class="v3bar"><button type="button" data-cam="3d" class="on">3D</button><button type="button" data-cam="top">Top</button><button type="button" data-cam="N">North elevation</button><button type="button" data-cam="E">East</button><button type="button" data-cam="S">South</button><button type="button" data-cam="W">West</button>
-<label class="chk"><input type="checkbox" id="v3cut"> Cutaway walls</label><label class="chk"><input type="checkbox" id="v3one"> This floor only</label><label class="chk"><input type="checkbox" id="v3roof"> Roof</label><label class="chk"><input type="checkbox" id="v3lab" checked> Labels</label><button type="button" data-cam="walk">Walk inside</button><button type="button" id="v3png">Save image</button>
-<select id="v3rec-kind" aria-label="Video type"><option value="orbit">Video: 360° orbit</option><option value="tour">Video: room tour</option></select><button type="button" id="v3rec">Record video</button></div>
+<label class="chk"><input type="checkbox" id="v3cut"> Cutaway walls</label><label class="chk"><input type="checkbox" id="v3one"> This floor only</label><label class="chk"><input type="checkbox" id="v3roof"> Roof</label><label class="chk"><input type="checkbox" id="v3lab" checked> Labels</label><button type="button" data-cam="walk">Walk inside</button><button type="button" id="v3stl">STL</button><button type="button" id="v3glb">GLB (zip)</button><label class="chk">Sun <input type="range" id="v3sun" min="6" max="19" step="0.25" value="10" style="width:110px;height:30px"> <span id="v3sunt">10:00</span></label><button type="button" id="v3day">Play day</button><button type="button" id="v3png">Save image</button>
+<select id="v3rec-kind" aria-label="Video type"><option value="orbit">Video: 360° orbit</option><option value="tour">Video: room tour</option><option value="sun">Video: sun through the day</option></select><button type="button" id="v3rec">Record video</button></div>
 <div class="v3msg" id="v3msg">Loading 3D…</div></div>
 <div class="toast" id="toast" role="status"></div>
 </div>
@@ -197,6 +198,9 @@ footer{color:var(--soft);font-size:14px}
 <label>Scale<select id="ex-scale"><option value="0">Fit to sheet</option><option value="50">1:50</option><option value="75">1:75</option><option value="100">1:100</option><option value="150">1:150</option></select></label></div>
 <div class="row"><button type="button" class="pri" id="ex-pdf">Save PDF to print</button><button type="button" id="ex-png">PNG image</button><button type="button" id="ex-svg">SVG drawing</button></div>
 <p class="hint" id="ex-msg">The sheet has a title block, scale, north arrow and the layers you have switched on. Open the PDF and print it from there.</p>
+<h2>CAD and 3D exports</h2>
+<div class="row"><button type="button" id="ex-dxf">DXF for AutoCAD (zip)</button></div>
+<p class="hint">DXF opens in AutoCAD, BricsCAD, LibreCAD, ZWCAD and Revit, in feet, with layers for walls, rooms, furniture, doors, dimensions, text and services. 3D model exports (STL for 3D printing, GLB for Blender, SketchUp and Unreal) are in the 3D view.</p>
 <h2>Project file</h2>
 <div class="row"><button type="button" id="pj-save">Save project file</button><label class="btn" for="pj-open">Open project file</label><input type="file" id="pj-open" accept=".json,application/json" hidden></div>
 <p class="hint">Your work also saves itself in this browser.</p>
@@ -394,6 +398,18 @@ aqua:{g:'Outdoor and other',l:'Aquarium',s:[3,1.5],d:'aqua',c:'#4fc3f7',r:[['zon
 tank:{g:'Outdoor and other',l:'Overhead water tank',s:[4,4],d:'tank',c:'#90caf9',r:[['zone',['SW','W','S'],['NE','SE','C']]],t:'Overhead tanks in the south-west or west; underground water in the north-east.'},
 car:{g:'Outdoor and other',l:'Car',s:[6,14],d:'car',c:'#b0bec5',r:[['zone',['NW','SE'],['NE','SW']]],t:'Park in the north-west or south-east.'},
 bike:{g:'Outdoor and other',l:'Two-wheeler',s:[2.5,6],d:'box',c:'#b0bec5',r:[['zone',['NW','SE'],['NE']]],t:'North-west or south-east.'},
+sock:{g:'Electrical',l:'Socket 6A',s:[.5,.3],d:'sock',c:'#ffffff',r:[],t:'About 1 ft above floor, or 3.5 ft at counters and desks.'},
+psock:{g:'Electrical',l:'Power socket 16A',s:[.6,.3],d:'sock',c:'#ffe0b2',r:[],t:'For geyser, fridge, microwave and washing machine; on its own circuit.'},
+acpt:{g:'Electrical',l:'AC point',s:[.6,.3],d:'sock',c:'#bbdefb',r:[],t:'About 7 ft high, next to the AC unit, on a 16A or 20A circuit.'},
+tvpt:{g:'Electrical',l:'TV / data point',s:[.6,.3],d:'sock',c:'#d1c4e9',r:[],t:'Behind the TV unit, about 1.5 ft above floor, with power beside it.'},
+meter:{g:'Electrical',l:'Electric meter',s:[1.2,.6],d:'box',c:'#ffcc80',r:[['zone',['SE','E','S'],['NE','SW']]],t:'Meter and DB in the south-east (Agni). Never in the north-east.'},
+inlet:{g:'Plumbing',l:'Water inlet / main valve',s:[.7,.7],d:'valve',c:'#1e88e5',r:[['zone',['NE','N','E'],['SW','SE','S']]],t:'Bring water in from the north-east, north or east.'},
+trap:{g:'Plumbing',l:'Floor trap / drain',s:[.5,.5],d:'trap',c:'#9e9e9e',r:[],t:'Slope the floor 1:100 towards it; keep it away from the door.'},
+outlet:{g:'Plumbing',l:'Drain outlet (to outside)',s:[.6,.6],d:'trap',c:'#795548',r:[['zone',['N','E','NW','W'],['SW','S']]],t:'Waste water should leave towards the north, east or north-west; avoid the south-west.'},
+wmpt:{g:'Plumbing',l:'Washing machine point',s:[.6,.4],d:'valve',c:'#90caf9',r:[['zone',['NW','SE','W'],['NE']]],t:'Tap and drain together, north-west or south-east.'},
+sump:{g:'Plumbing',l:'Underground sump',s:[6,4],d:'box',c:'#64b5f6',r:[['zone',['NE','N','E'],['SW','SE','C']]],t:'Underground water belongs in the north-east, north or east.'},
+septic:{g:'Plumbing',l:'Septic tank',s:[6,4],d:'box',c:'#a1887f',r:[['zone',['NW','W'],['NE','SW','C','E']]],t:'North-west is preferred; never in the north-east or south-west.'},
+bore:{g:'Plumbing',l:'Borewell',s:[1,1],d:'tank',c:'#4fc3f7',r:[['zone',['NE','N','E'],['SW','SE','S']]],t:'North-east is ideal for a borewell.'},
 custom:{g:'Outdoor and other',l:'Custom item',s:[3,2],d:'box',c:'#cfd8dc',r:[],t:'Rename it and set any size or colour you need.'}};
 
 // wall types: thickness in feet, drawing hatch, and how safe it is to cut
@@ -423,7 +439,7 @@ const floorDef=r=>r.floor||({toilet:'ceramic',balcony:'deck',utility:'ceramic',p
 const MU={wood:{l:'Solid wood',c:'#8b5a2b',r:.7},laminate:{l:'Laminate / ply',c:'#c8a27a',r:.6},fabric:{l:'Fabric',c:'#8d99ae',r:.95},leather:{l:'Leather',c:'#6d4c41',r:.5},metal:{l:'Metal / steel',c:'#9ea4aa',r:.3,m:.7},glass:{l:'Glass',c:'#cfe9f7',r:.1,o:.4},marble:{l:'Marble / stone top',c:'#eeeae4',r:.35},plastic:{l:'Plastic / ceramic',c:'#f1f1f1',r:.4},cane:{l:'Cane / rattan',c:'#c9a66b',r:.9}};
 // 3D height [raised from floor, height] in feet, by shape, then by item
 const H3D={box:[0,2.5],sofa:[0,2.8],lsofa:[0,2.8],bed:[0,1.8],table:[0,2.5],chair:[0,3],stove:[2.8,.25],sink:[2.8,.25],wc:[0,1.4],iwc:[0,.2],shower:[0,.08],tub:[0,1.8],wm:[0,2.8],ward:[0,7],mandir:[0,4.5],plant:[0,2.5],tv:[0,1.6],fridge:[0,6],lplat:[0,2.8],rug:[0,.04],fan:[9.4,.3],light:[9.7,.2],ac:[7,1],aqua:[2.5,1.5],tank:[0,4],car:[0,4.6],wall:[0,10],col:[0,10],stairs:[0,10],duct:[0,10]};
-const H3K={platform:[0,2.8],chimney:[6,1.4],micro:[3,1],purifier:[4,1.5],geyser:[6,1.5],switch:[4,.4],panel:[5,1.5],side:[0,1.8],dress:[0,2.6],desk:[0,2.5],locker:[0,4],book:[0,6],shoe:[0,3],crock:[0,6],ctable:[0,1.4],diwan:[0,1.6],arm:[0,2.6],mshelf:[4,1.2],bike:[0,3.5],custom:[0,2.5]};
+const H3K={sock:[1,.3],psock:[1,.3],acpt:[7,.3],tvpt:[1.5,.3],meter:[5,1.5],inlet:[1,.5],trap:[0,.03],outlet:[0,.03],wmpt:[3,.4],sump:[0,.3],septic:[0,.3],bore:[0,1.2],platform:[0,2.8],chimney:[6,1.4],micro:[3,1],purifier:[4,1.5],geyser:[6,1.5],switch:[4,.4],panel:[5,1.5],side:[0,1.8],dress:[0,2.6],desk:[0,2.5],locker:[0,4],book:[0,6],shoe:[0,3],crock:[0,6],ctable:[0,1.4],diwan:[0,1.6],arm:[0,2.6],mshelf:[4,1.2],bike:[0,3.5],custom:[0,2.5]};
 const h3Of=f=>{const F=FT[f.k],d=H3K[f.k]||H3D[F?.d]||[0,2.5];return[f.z0??d[0],f.h3??d[1]]};
 // 2D floor and texture patterns
 function floorFill(r){const m=MF[floorDef(r)]||MF.vit;return r.ftex&&S.tex&&S.tex[r.ftex]?`url(#fl-${r.id})`:m.p==='plain'&&!m.c?(r.col||(RT[r.type]||RT.passage).c):`url(#fl-${r.id})`}
@@ -440,20 +456,21 @@ const furnFill=f=>f.tex&&S.tex&&S.tex[f.tex]?`url(#ft-${f.id})`:(f.col||(f.mat&&
 // pick and shrink an image for textures
 function pickTex(cb){const i=$('texin');i.onchange=()=>{const f=i.files[0];i.value='';if(!f)return;const im=new Image();im.onload=()=>{const k=Math.min(1,320/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.max(1,im.width*k);c.height=Math.max(1,im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(im.src);
 const id='x'+Date.now().toString(36);S.tex=S.tex||{};S.tex[id]=c.toDataURL('image/jpeg',.8);cb(id)};im.src=URL.createObjectURL(f)};i.click()}
-const LAYERS=[['grid','Grid'],['ghost','Show floor below faintly'],['photo','Plan photo'],['rooms','Rooms'],['floors','Floor finishes'],['labels','Room names and areas'],['autodims','Room dimensions'],['walls','Walls'],['hatch','Wall material hatching'],['furn','Furniture and fittings'],['shadows','Presentation shadows'],['dims','Dimension lines'],['text','Notes'],['zones','Vastu zones'],['marks','Vastu markers']];
+const LAYERS=[['grid','Grid'],['ghost','Show floor below faintly'],['photo','Plan photo'],['rooms','Rooms'],['floors','Floor finishes'],['labels','Room names and areas'],['autodims','Room dimensions'],['walls','Walls'],['hatch','Wall material hatching'],['furn','Furniture and fittings'],['shadows','Presentation shadows'],['dims','Dimension lines'],['lines','Electrical and plumbing lines'],['text','Notes'],['zones','Vastu zones'],['marks','Vastu markers']];
 const SNAPS=[0,1/12,.25,.5,1];
 
 // ---------- state ----------
 let S,IMG=null,SEL=null,TOOL='select',CLIP=null,M=null,act=null,DL=null;
 const UND=[],RED=[];
 let uid=1;const nid=p=>p+(uid++);
-const ARR={room:'rooms',wall:'walls',furn:'furn',dim:'dims',text:'texts',mark:'marks'};
+const ARR={room:'rooms',wall:'walls',furn:'furn',dim:'dims',text:'texts',mark:'marks',line:'lines'};
+const LKIND={elec:{l:'Electrical conduit',c:'#f9a825',d:'6 4',w:2,ab:'E'},water:{l:'Cold water (CPVC)',c:'#1e88e5',d:'',w:2.5,ab:'CW'},hot:{l:'Hot water (CPVC)',c:'#e53935',d:'',w:2.5,ab:'HW'},drain:{l:'Drain / waste (PVC)',c:'#6d4c41',d:'10 5',w:3.5,ab:'D'},gas:{l:'Gas pipe (PNG)',c:'#ff8f00',d:'10 3 2 3',w:2.5,ab:'G'},data:{l:'Data / TV cable',c:'#8e24aa',d:'2 3',w:1.5,ab:'TV'}};
 const CAM={x:20,y:16,z:18};
 
 function SAMPLE(){const q=1.5,R=(id,type,label,x,y,w,h)=>({id,type,label,x:x*q,y:y*q,w:w*q,h:h*q});
 const F=(id,k,x,y,w,h,rot)=>({id,k,label:FT[k].l,x:x*q,y:y*q,w,h,rot,flip:false});
 return{v:3,name:'Flat H903',flat:'H903',by:'',addr:'2BHK, main door facing west. Layout to be confirmed on site.',units:'ft',snap:.5,north:0,ceil:10,tile:2,waste:5,wt:.75,
-lay:{grid:1,ghost:1,shadows:1,photo:1,rooms:1,floors:1,labels:1,autodims:1,walls:1,hatch:1,furn:1,dims:1,text:1,zones:1,marks:1},photo:null,
+lay:{grid:1,ghost:1,shadows:1,lines:1,photo:1,rooms:1,floors:1,labels:1,autodims:1,walls:1,hatch:1,furn:1,dims:1,text:1,zones:1,marks:1},photo:null,
 rooms:[R('r1','kitchen','Kitchen',4,2,8,6),R('r2','dining','Dining',12,2,7,6),R('r3','bed','Bedroom 2',19,2,9,8),R('r4','living','Living room',4,8,11,7),R('r5','toilet','Common toilet',21,10,7,4),R('r6','master','Master bedroom',4,15,12,6),R('r7','toilet','Attached bath',16,15,5,6),R('r8','balcony','Balcony',21,14,7,7),R('r9','passage','Passage',15,10,6,5)],
 walls:[],
 furn:[F('f1','sofa3',8,13.9,7,3,180),F('f2','tv',14.4,11.5,6,1.5,90),F('f3','dine4',15.5,5.2,4.5,4.5,0),F('f4','platform',11.33,5,8,2,90),F('f5','stove',11.4,6.6,2.5,1.8,90),F('f6','sink',11.4,3.3,2.5,1.8,90),F('f7','fridge',5,7.1,2.5,2.5,180),F('f8','mandir',18.5,3,2.5,1.5,90),F('f9','dbed',10,18.8,5,6.5,180),F('f10','ward',4.67,18.2,6,2,270),F('f11','locker',6.3,20.3,2,2,180),F('f12','dbed',25.8,6,5,6.5,90),F('f13','ward',19.67,7.5,6,2,270),F('f14','wc',26.8,10.8,1.5,2.3,0),F('f15','wc',20,15.8,1.5,2.3,0),F('f16','shoe',3.3,13.6,3,1.2,270),F('f17','window',24,2,4,.5,0),F('f18','slide',24.5,21,6,.5,180),F('f19','door',17,15,3,.5,180),F('f20','door',20.5,10,3,.5,0),F('f21','mdoor',4,11.5,3.5,.5,270)],
@@ -467,7 +484,7 @@ function migrate(o){const q=o.scale||1.5,b=SAMPLE();
 const n={...b,north:o.north||0,photo:null,rooms:(o.rooms||[]).map(r=>({...r,x:r.x*q,y:r.y*q,w:r.w*q,h:r.h*q})),walls:[],dims:[],texts:[],
 furn:(o.furn||[]).map(f=>({...f,x:f.x*q,y:f.y*q,flip:false})),marks:(o.items||[]).map(i=>({...i,x:i.x*q,y:i.y*q}))};
 if(IMG)n.photo={x:0,y:0,w:32*q,h:23*q,op:.6,lock:false};return n}
-const LK=['rooms','walls','furn','dims','texts','marks'];
+const LK=['rooms','walls','furn','dims','texts','marks','lines'];
 function link(){if(!S.levels||!S.levels.length)S.levels=[{id:'L1',name:'Ground floor',fh:(S.ceil||10)+.5}];if(S.fi==null||!S.levels[S.fi])S.fi=0;const L=S.levels[S.fi];for(const k of LK)L[k]=S[k]}
 function useLevel(L){for(const k of LK){if(!Array.isArray(L[k]))L[k]=[];S[k]=L[k]}}
 const save=()=>{try{link();localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
@@ -609,7 +626,7 @@ function contentBox(){let a=1e9,b=1e9,c=-1e9,d=-1e9;const add=(x,y)=>{a=Math.min
 for(const r of S.rooms){add(r.x,r.y);add(r.x+r.w,r.y+r.h)}for(const w of S.walls){add(w.x1,w.y1);add(w.x2,w.y2);const m=wmid(w);add(m[0],m[1])}
 for(const f of S.furn){const R=Math.max(f.w,f.h)/2;add(f.x-R,f.y-R);add(f.x+R,f.y+R)}
 for(const o of S.dims){const n=dnorm(o);add(o.x1+n[0]*o.off,o.y1+n[1]*o.off);add(o.x2+n[0]*o.off,o.y2+n[1]*o.off)}
-for(const t of S.texts){add(t.x,t.y-t.s);add(t.x+t.t.length*t.s*.55,t.y)}for(const m of S.marks)add(m.x,m.y);
+for(const l of S.lines||[]){add(l.x1,l.y1);add(l.x2,l.y2)}for(const t of S.texts){add(t.x,t.y-t.s);add(t.x+t.t.length*t.s*.55,t.y)}for(const m of S.marks)add(m.x,m.y);
 if(S.photo&&S.lay.photo){add(S.photo.x,S.photo.y);add(S.photo.x+S.photo.w,S.photo.y+S.photo.h)}
 return a>c?{x:0,y:0,w:40,h:30}:{x:a,y:b,w:Math.max(c-a,1),h:Math.max(d-b,1)}}
 
@@ -653,6 +670,9 @@ case'ac':return hit+R(x,y,W,H,c,`rx="${m*.2}"`)+Ln(x+W*.1,-y-H*.3,-x-W*.1,-y-H*.
 case'aqua':return hit+R(x,y,W,H,c)+`<path d="M${-W*.15} 0q${W*.1} ${-H*.25} ${W*.25} 0q${-W*.15} ${H*.25} ${-W*.25} 0z" fill="#ff9800"/>`;
 case'tank':return`<circle r="${m/2}" fill="${c}" ${st}/><circle r="${m*.15}" fill="none" ${st}/>`;
 case'car':return hit+R(x,y,W,H,c,`rx="${m*.25}"`)+R(x+W*.12,y+H*.22,W*.76,H*.18,'#546e7a',`rx="${m*.08}"`)+R(x+W*.12,-y-H*.3,W*.76,H*.14,'#546e7a',`rx="${m*.08}"`);
+case'sock':return hit+R(x,y,W,H,c,`rx="${m*.15}"`)+`<circle cx="${-W*.18}" cy="0" r="${m*.12}" fill="${P.line}"/><circle cx="${W*.18}" cy="0" r="${m*.12}" fill="${P.line}"/>`;
+case'valve':return`<circle r="${m/2}" fill="${c}" ${st}/><path d="M${-m*.3} ${-m*.25}L${m*.3} ${m*.25}V${-m*.25}L${-m*.3} ${m*.25}Z" fill="#fff"/>`;
+case'trap':return`<circle r="${m/2}" fill="${c}" ${st}/>`+[-.2,0,.2].map(v=>`<line x1="${-m*.35}" y1="${v*m}" x2="${m*.35}" y2="${v*m}" stroke="#fff" stroke-width="${1.2/k}"/>`).join('');
 default:return hit+R(x,y,W,H,c,`rx="${m*.04}"`)}}
 
 // ---------- scene ----------
@@ -668,7 +688,7 @@ if(L.grid&&!X.exp){const vb=X.vb,step=k>=7?1:k>=1.6?5:10,maj=step*5;let a='',b='
 for(let x=Math.floor(vb.x/step)*step;x<=vb.x+vb.w;x+=step){const s=`M${x} ${vb.y}V${vb.y+vb.h}`;Math.abs(x/maj-Math.round(x/maj))<1e-6?b+=s:a+=s}
 for(let y=Math.floor(vb.y/step)*step;y<=vb.y+vb.h;y+=step){const s=`M${vb.x} ${y}H${vb.x+vb.w}`;Math.abs(y/maj-Math.round(y/maj))<1e-6?b+=s:a+=s}
 h+=`<path d="${a}" stroke="${P.grid}" stroke-width="${1/k}" fill="none"/><path d="${b}" stroke="${P.gridb}" stroke-width="${1/k}" fill="none"/>`}
-if(L.ghost&&!X.exp&&S.levels&&S.fi>0){const G=S.levels[S.fi-1];h+=`<g opacity=".35" pointer-events="none" fill="none" stroke="${P.soft}" stroke-dasharray="${5/k} ${4/k}">`;for(const r of G.rooms||[])h+=`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" stroke-width="${1.5/k}"/>`;for(const w of G.walls||[])h+=`<path d="${wpath(w)}" stroke-width="${Math.max(w.t,2/k)}" stroke-dasharray="none" stroke-opacity=".5"/>`;h+='</g>'}
+if(L.ghost&&!X.exp&&S.levels&&S.fi>0){const G=S.levels[S.fi-1];h+=`<g opacity=".35" pointer-events="none" fill="none" stroke="${P.soft}" stroke-dasharray="${5/k} ${4/k}">`;for(const r of G.rooms||[])h+=`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" stroke-width="${1.5/k}"/>`;for(const w of G.walls||[])h+=`<path d="${wpath(w)}" stroke-width="${Math.max(w.t,2/k)}" stroke-dasharray="none" stroke-opacity=".5"/>`;h+='</g>';for(const f of(G.furn||[]).filter(f=>f.k==='stair')){const a=aabb(f);h+=`<g pointer-events="none"><rect x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" fill="#90a4ae" fill-opacity=".25" stroke="#455a64" stroke-width="${2/k}" stroke-dasharray="${6/k} ${3/k}"/><text x="${a.x+a.w/2}" y="${a.y+a.h/2}" text-anchor="middle" font-size="${fz(12)}" font-weight="700" fill="#37474f">Stair from below</text></g>`}}
 if(L.photo&&S.photo&&IMG){const p=S.photo,pcx=p.x+p.w/2,pcy=p.y+p.h/2,sx=p.mx?-1:1,sy=p.my?-1:1;h+=`<image href="${IMG}" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" preserveAspectRatio="none" opacity="${p.op}" transform="rotate(${p.rot||0} ${pcx} ${pcy}) matrix(${sx} 0 0 ${sy} ${(1-sx)*pcx} ${(1-sy)*pcy})" ${X.exp?'':`data-k="photo:photo"`} ${p.lock&&!X.exp?'pointer-events="none"':''}/>`}
 if(L.rooms)for(const r of S.rooms){const t=RT[r.type]||RT.passage;h+=roomShape(r,`${X.exp?'':`data-k="room:${r.id}"`} fill="${L.floors?floorFill(r):(r.col||t.c)}" fill-opacity="${S.photo&&L.photo?.35:L.floors?.9:.42}"`)}
 if(L.zones&&fb){const cx=fb.x+fb.w/2,cy=fb.y+fb.h/2,rp=(a,s)=>{a=a*Math.PI/180;return[cx+Math.sin(a)*fb.w/2*s,cy-Math.cos(a)*fb.h/2*s]},cid=X.exp?'fce':'fc';
@@ -698,6 +718,8 @@ if(L.dims)for(const o of S.dims){const n=dnorm(o),sg=Math.sign(o.off||1),a=[o.x1
 let ang=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI;if(ang>90||ang<=-90)ang+=180;const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2,ux=(b[0]-a[0])/(L2||1),uy=(b[1]-a[1])/(L2||1),tx=(ux+n[0])*tk*.7,ty=(uy+n[1])*tk*.7;
 h+=`<g ${X.exp?'':`data-k="dim:${o.id}"`} stroke="${P.ink}" stroke-width="${1/k}"><line x1="${o.x1+n[0]*fz(3)*sg}" y1="${o.y1+n[1]*fz(3)*sg}" x2="${a[0]+n[0]*tk*sg}" y2="${a[1]+n[1]*tk*sg}"/><line x1="${o.x2+n[0]*fz(3)*sg}" y1="${o.y2+n[1]*fz(3)*sg}" x2="${b[0]+n[0]*tk*sg}" y2="${b[1]+n[1]*tk*sg}"/><line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/><line x1="${a[0]-tx}" y1="${a[1]-ty}" x2="${a[0]+tx}" y2="${a[1]+ty}" stroke-width="${2/k}"/><line x1="${b[0]-tx}" y1="${b[1]-ty}" x2="${b[0]+tx}" y2="${b[1]+ty}" stroke-width="${2/k}"/>${X.exp?'':`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="transparent" stroke-width="${14/k}"/>`}</g>`;
 h+=T(mx,my,fz(12),fmtL(L2),`text-anchor="middle" font-weight="700" transform="rotate(${ang} ${mx} ${my}) translate(0 ${-fz(4)})" pointer-events="none"`)}
+if(L.lines)for(const l of S.lines||[]){const K=LKIND[l.kind]||LKIND.elec;h+=`<line ${X.exp?'':`data-k="line:${l.id}"`} x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}" stroke="${K.c}" stroke-width="${K.w/k}" stroke-linecap="round" ${K.d?`stroke-dasharray="${K.d.split(' ').map(v=>v/k).join(' ')}"`:''}/>`+(X.exp?'':`<line data-k="line:${l.id}" x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}" stroke="transparent" stroke-width="${12/k}"/>`);
+if(wlen(l)*k>70)h+=T((l.x1+l.x2)/2,(l.y1+l.y2)/2-fz(5),fz(10),K.ab,`text-anchor="middle" font-weight="700" fill="${K.c}" pointer-events="none"`)}
 if(L.text)for(const t of S.texts)h+=T(t.x,t.y,t.s,esc(t.t),`${X.exp?'':`data-k="text:${t.id}"`} font-weight="600"`);
 if(L.marks)for(const it of S.marks){const R=IT[it.k];if(!R)continue;
 if(X.exp){h+=`<circle cx="${it.x}" cy="${it.y}" r="${fz(4)}" fill="${P.kum}"/>`+T(it.x+fz(7),it.y+fz(4),fz(10),esc(R.l),'font-weight="700"');continue}
@@ -709,7 +731,7 @@ return h}
 function overlay(k){if(!SEL&&!M&&!(act&&act.k==='erase'))return'';const o0=()=>obj(SEL);let gd='';if(act&&act.G){const vb=vbox();if(act.G.x!=null)gd+=`<line x1="${act.G.x}" y1="${vb.y}" x2="${act.G.x}" y2="${vb.y+vb.h}" stroke="#e91e63" stroke-width="${1.2/k}" stroke-dasharray="${6/k} ${4/k}" pointer-events="none"/>`;if(act.G.y!=null)gd+=`<line x1="${vb.x}" y1="${act.G.y}" x2="${vb.x+vb.w}" y2="${act.G.y}" stroke="#e91e63" stroke-width="${1.2/k}" stroke-dasharray="${6/k} ${4/k}" pointer-events="none"/>`}const fz=px=>px/k,H=(id,x,y,shp)=>shp==='c'?`<circle data-k="h:${id}" cx="${x}" cy="${y}" r="${fz(8)}" fill="var(--kum)" stroke="#fff" stroke-width="${2/k}"/>`:`<rect data-k="h:${id}" x="${x-fz(7)}" y="${y-fz(7)}" width="${fz(14)}" height="${fz(14)}" fill="var(--kum)" stroke="#fff" stroke-width="${2/k}"/>`;
 let h='';const o=SEL&&obj(SEL),dash=`fill="none" stroke="var(--kum)" stroke-width="${2/k}" stroke-dasharray="${6/k} ${4/k}" pointer-events="none"`;
 if(o&&SEL.t==='room'){h+=`<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" ${dash}/>`;if(!o.lock)[['nw',0,0],['n',.5,0],['ne',1,0],['e',1,.5],['se',1,1],['s',.5,1],['sw',0,1],['w',0,.5]].forEach(([n,a,b])=>h+=H(n,o.x+a*o.w,o.y+b*o.h))}
-if(o&&(SEL.t==='wall'||SEL.t==='dim')){const wm=wmid(o);if(SEL.t==='wall')h+=`<path d="${wpath(o)}" fill="none" stroke="var(--kum)" stroke-width="${2/k}" pointer-events="none"/>`+(o.lock?'':`<rect data-k="h:bg" x="${wm[0]-fz(7)}" y="${wm[1]-fz(7)}" width="${fz(14)}" height="${fz(14)}" transform="rotate(45 ${wm[0]} ${wm[1]})" fill="#fff" stroke="var(--kum)" stroke-width="${2.5/k}"/>`)+`<text x="${wm[0]}" y="${wm[1]-fz(14)}" text-anchor="middle" font-size="${fz(12)}" font-weight="700" fill="var(--kum)" stroke="var(--paper)" stroke-width="${3/k}" paint-order="stroke" pointer-events="none">${fmtL(wlen(o))}</text>`;if(!o.lock)h+=H('p1',o.x1,o.y1,'c')+H('p2',o.x2,o.y2,'c')}
+if(o&&(SEL.t==='wall'||SEL.t==='dim'||SEL.t==='line')){const wm=wmid(o);if(SEL.t==='wall')h+=`<path d="${wpath(o)}" fill="none" stroke="var(--kum)" stroke-width="${2/k}" pointer-events="none"/>`+(o.lock?'':`<rect data-k="h:bg" x="${wm[0]-fz(7)}" y="${wm[1]-fz(7)}" width="${fz(14)}" height="${fz(14)}" transform="rotate(45 ${wm[0]} ${wm[1]})" fill="#fff" stroke="var(--kum)" stroke-width="${2.5/k}"/>`)+`<text x="${wm[0]}" y="${wm[1]-fz(14)}" text-anchor="middle" font-size="${fz(12)}" font-weight="700" fill="var(--kum)" stroke="var(--paper)" stroke-width="${3/k}" paint-order="stroke" pointer-events="none">${fmtL(wlen(o))}</text>`;if(!o.lock)h+=H('p1',o.x1,o.y1,'c')+H('p2',o.x2,o.y2,'c')}
 if(o&&SEL.t==='furn'){const W=o.w,Hh=o.h;h+=`<g transform="translate(${o.x} ${o.y}) rotate(${o.rot||0})"><rect x="${-W/2-fz(3)}" y="${-Hh/2-fz(3)}" width="${W+fz(6)}" height="${Hh+fz(6)}" ${dash}/>`;
 if(!o.lock)h+=`<line x1="0" y1="${-Hh/2}" x2="0" y2="${-Hh/2-fz(28)}" stroke="var(--kum)" stroke-width="${1.5/k}" pointer-events="none"/>`+H('rot',0,-Hh/2-fz(28),'c')+H('sz',W/2,Hh/2);h+='</g>'}
 if(o&&SEL.t==='text'){const w=o.t.length*o.s*.55;h+=`<rect x="${o.x-fz(3)}" y="${o.y-o.s}" width="${w+fz(6)}" height="${o.s*1.3}" ${dash}/>`}
@@ -728,14 +750,14 @@ function render(){const vb=vbox(),k=CAM.z;svg.setAttribute('viewBox',`${vb.x} ${
 svg.innerHTML=scene(PS,k,{vb,hl:hlFor()})+overlay(k);
 $('compass').innerHTML=`<circle r="27" fill="var(--paper)" stroke="var(--line)" stroke-width="2"/><g transform="rotate(${S.north})"><path d="M0-21L7 0H-7Z" fill="var(--kum)"/><path d="M0 21L7 0H-7Z" fill="var(--soft)"/><text y="-23" text-anchor="middle" font-size="11" font-weight="700" fill="var(--kum)">N</text></g>`;
 const nice=[.5,1,2,5,10,20,50,100].find(v=>v*k>=70)||100;$('sbar').querySelector('div').style.width=nice*k+'px';$('sbar').querySelector('span').textContent=fmtL(nice);
-svg.classList.toggle('pan',TOOL==='pan');svg.classList.toggle('draw',['room','wall','dim','measure','text','erase','arc'].includes(TOOL));status()}
+svg.classList.toggle('pan',TOOL==='pan');svg.classList.toggle('draw',['room','wall','dim','measure','text','erase','arc','line'].includes(TOOL));status()}
 function status(){const o=SEL&&obj(SEL);let s=`<span>Zoom <b>${Math.round(CAM.z/18*100)}%</b></span>`;
 if(CUR)s+=`<span>Cursor <b>${fmtL(CUR.x)}, ${fmtL(CUR.y)}</b></span>`;
 if(o&&SEL.t==='room'){const z=sizes(o);s+=`<span>${esc(o.label)} inside <b>${fmtL(z.i.w)} \u00d7 ${fmtL(z.i.h)}</b>, centre ${fmtL(z.c.w)} \u00d7 ${fmtL(z.c.h)}, outside ${fmtL(z.o.w)} \u00d7 ${fmtL(z.o.h)}</span>`}
 if(o&&SEL.t==='furn')s+=`<span>${esc(o.label||FT[o.k].l)} <b>${fmtL(o.w)} \u00d7 ${fmtL(o.h)}, ${o.rot||0}\u00b0</b></span>`;
-if(o&&(SEL.t==='wall'||SEL.t==='dim'))s+=`<span>Length <b>${fmtL(wlen(o))}</b></span>`;
+if(o&&(SEL.t==='wall'||SEL.t==='dim'||SEL.t==='line'))s+=`<span>Length <b>${fmtL(wlen(o))}</b></span>`;
 if(M)s+=`<span>Measured <b>${fmtL(Math.hypot(M.x2-M.x1,M.y2-M.y1))}</b></span>`;
-const tips={select:'Drag to move. Doors and windows snap into walls (hold Alt to place freely). Drag empty space to pan. Pinch or wheel to zoom.',pan:'Drag to move around the drawing.',room:'Drag a rectangle to draw a room.',wall:'Drag from one end of the wall to the other. Hold Alt for any angle.',dim:'Drag between two points to add a dimension.',measure:'Drag between two points to measure.',text:'Tap where the note should go.',erase:'Drag along a wall to cut out exactly that part, or tap a wall to type the opening size. Tapping furniture or notes deletes them.',arc:'Drag from one end of the curved wall to the other, then drag the white diamond to set the curve.'};
+const tips={select:'Drag to move. Doors and windows snap into walls (hold Alt to place freely). Drag empty space to pan. Pinch or wheel to zoom.',pan:'Drag to move around the drawing.',room:'Drag a rectangle to draw a room.',wall:'Drag from one end of the wall to the other. Hold Alt for any angle.',dim:'Drag between two points to add a dimension.',measure:'Drag between two points to measure.',text:'Tap where the note should go.',erase:'Drag along a wall to cut out exactly that part, or tap a wall to type the opening size. Tapping furniture or notes deletes them.',line:'Drag from point to point to run a pipe or wire; pick its type next to the tool. Ends snap to walls and other runs.',arc:'Drag from one end of the curved wall to the other, then drag the white diamond to set the curve.'};
 s+=`<span>${tips[TOOL]}</span>`;$('status').innerHTML=s}
 
 // ---------- history ----------
@@ -768,9 +790,10 @@ if(t==='wall'){const w=S.walls.find(o=>o.id===id);if(!w)return;const t0=tOf(w,p)
 if(t==='room'){const r=S.rooms.find(o=>o.id===id);if(r&&!r.nowall){push();const n=convertWalls();SEL=null;update();toast(n?'Room edges are now separate walls. Drag along a wall to cut a part out, or tap a wall to delete it.':'Nothing to change here.');return}
 toast('This room\u2019s walls are separate pieces: drag along a wall to cut it. To delete the room\u2019s floor, tap Delete in Properties.');return}
 if(t==='h'||t==='photo')return;push();SEL={t,id};delSel();return}
-const sp0={x:snap(p.x),y:snap(p.y)},sp=(TOOL==='wall'||TOOL==='arc'||TOOL==='dim')?endSnap(sp0.x,sp0.y):sp0;
+const sp0={x:snap(p.x),y:snap(p.y)},sp=(TOOL==='wall'||TOOL==='arc'||TOOL==='dim'||TOOL==='line')?endSnap(sp0.x,sp0.y):sp0;
 if(TOOL==='room'){const r={id:nid('r'),type:'living',label:'Room',x:sp.x,y:sp.y,w:0,h:0};S.rooms.push(r);act={k:'create',t:'room',o:r,p0:sp,before};SEL={t:'room',id:r.id}}
 else if(TOOL==='wall'||TOOL==='arc'){const w={id:nid('w'),x1:sp.x,y1:sp.y,x2:sp.x,y2:sp.y,t:S.wt,type:S.wtype||'brick9',bulge:0};S.walls.push(w);act={k:'create',t:'wall',arc:TOOL==='arc',o:w,before};SEL={t:'wall',id:w.id}}
+else if(TOOL==='line'){const l={id:nid('l'),x1:sp.x,y1:sp.y,x2:sp.x,y2:sp.y,kind:S.lkind||'elec'};S.lines.push(l);act={k:'create',t:'line',o:l,before};SEL={t:'line',id:l.id}}
 else if(TOOL==='dim'){const d={id:nid('d'),x1:sp.x,y1:sp.y,x2:sp.x,y2:sp.y,off:1.5};S.dims.push(d);act={k:'create',t:'dim',o:d,before};SEL={t:'dim',id:d.id}}
 else if(TOOL==='measure'){M={x1:sp.x,y1:sp.y,x2:sp.x,y2:sp.y};act={k:'measure'}}
 else if(TOOL==='text'){push();const t={id:nid('t'),x:sp.x,y:sp.y,t:'Note',s:1};S.texts.push(t);SEL={t:'text',id:t.id};setTool('select');tab('props');update();const i=$('pr-text');if(i){i.focus();i.select()}return}
@@ -782,7 +805,7 @@ const z=Math.min(300,Math.max(1.5,act.z0*d/act.d0)),wx=act.cam0.x+(act.c0.x-r.le
 CAM.z=z;CAM.x=wx-(c.x-r.left-r.width/2)/z;CAM.y=wy-(c.y-r.top-r.height/2)/z;render();return}
 if(act.k==='pan'){const dx=e.clientX-act.sx,dy=e.clientY-act.sy;if(Math.abs(dx)+Math.abs(dy)>3)act.moved=true;CAM.x=act.cam0.x-dx/CAM.z;CAM.y=act.cam0.y-dy/CAM.z;render();return}
 act.changed=true;const o=act.o,dx=p.x-(act.p0?act.p0.x:0),dy=p.y-(act.p0?act.p0.y:0),q=act.orig;
-if(act.k==='move'){if(SEL.t==='wall'||SEL.t==='dim'){const sx=snap(dx),sy=snap(dy);o.x1=q.x1+sx;o.y1=q.y1+sy;o.x2=q.x2+sx;o.y2=q.y2+sy}else{o.x=snap(q.x+dx);o.y=snap(q.y+dy);if(SEL.t==='furn'&&OPEN.includes(FT[o.k]?.d)&&!e.altKey)host(o,q);else if((SEL.t==='furn'||SEL.t==='room')&&!e.altKey)guides(o);else act.G=null}}
+if(act.k==='move'){if(SEL.t==='wall'||SEL.t==='dim'||SEL.t==='line'){const sx=snap(dx),sy=snap(dy);o.x1=q.x1+sx;o.y1=q.y1+sy;o.x2=q.x2+sx;o.y2=q.y2+sy}else{o.x=snap(q.x+dx);o.y=snap(q.y+dy);if(SEL.t==='furn'&&OPEN.includes(FT[o.k]?.d)&&!e.altKey)host(o,q);else if((SEL.t==='furn'||SEL.t==='room')&&!e.altKey)guides(o);else act.G=null}}
 else if(act.k==='create'){const sp={x:snap(p.x),y:snap(p.y)};if(act.t==='room'){o.x=Math.min(act.p0.x,sp.x);o.y=Math.min(act.p0.y,sp.y);o.w=Math.abs(sp.x-act.p0.x);o.h=Math.abs(sp.y-act.p0.y)}else{let r=angSnap(o.x1,o.y1,p.x,p.y,e.altKey);r=endSnap(r.x,r.y,o);const r2=endSnap(p.x,p.y,o);if(r2.x!==p.x||r2.y!==p.y)r=r2;o.x2=r.x;o.y2=r.y;if(act.arc)o.bulge=Math.round(Math.hypot(o.x2-o.x1,o.y2-o.y1)*.25*20)/20}}
 else if(act.k==='erase'){act.t1=tOf(act.w,p);render();return}
 else if(act.k==='measure'){const r=angSnap(M.x1,M.y1,p.x,p.y,true);M.x2=r.x;M.y2=r.y}
@@ -846,7 +869,7 @@ if(k==='Escape'){SEL=null;M=null;setTool('select');update();return}
 const st=e.shiftKey?1:(S.snap||.25);
 if(k.startsWith('Arrow')&&SEL){e.preventDefault();nudge(k==='ArrowLeft'?-st:k==='ArrowRight'?st:0,k==='ArrowUp'?-st:k==='ArrowDown'?st:0);return}
 if(k==='r'||k==='R'){rotSel(e.shiftKey?15:90);return}
-const tl={v:'select',h:'pan',q:'room',w:'wall',d:'dim',m:'measure',t:'text',e:'erase',c:'arc'}[k.toLowerCase()];if(tl){setTool(tl);return}
+const tl={v:'select',h:'pan',q:'room',w:'wall',d:'dim',m:'measure',t:'text',e:'erase',c:'arc',l:'line'}[k.toLowerCase()];if(tl){setTool(tl);return}
 if(k==='+'||k==='=')zoomAt(CAM.z*1.25);if(k==='-'||k==='_')zoomAt(CAM.z/1.25);if(k==='0')fit()});
 addEventListener('keyup',e=>{if(e.key===' ')SPACE=false});
 
@@ -955,6 +978,9 @@ bindLen('pr-tk',v=>{o.t=Math.max(.05,v)});const fin=$('pr-fin');fin.onfocus=()=>
 $('pr-wtex').onclick=()=>pickTex(id=>{push();o.tex=id;update();toast('Wall texture set; see it in the 3D view')});if($('pr-wtexr'))$('pr-wtexr').onclick=()=>{push();delete o.tex;update()};
 $('pr-ap-t').onclick=()=>{push();let n=0;for(const w of S.walls)if(wtKey(w)===wk){w.type=wk;w.t=o.t;if(o.fin)w.fin=o.fin;if(o.tex)w.tex=o.tex;n++}update();toast(n+' walls updated')};
 $('pr-ap-a').onclick=()=>{push();for(const w of S.walls){w.type=wk;w.t=o.t;if(o.fin)w.fin=o.fin;if(o.tex)w.tex=o.tex}update();toast(S.walls.length+' walls updated')}}
+else if(SEL.t==='line'){h=`<h2>Pipe or wire</h2><div class="f"><label>Type<select id="pr-lk">${Object.entries(LKIND).map(([k,v])=>`<option value="${k}"${k===o.kind?' selected':''}>${v.l}</option>`).join('')}</select></label></div><div class="g2">${inp('pr-len','Length',lenIn(wlen(o)))}</div>
+<p class="hint">Runs are counted in the bill of quantities by type. Keep water lines and electrical conduits at least 1 ft apart, and run drains with a fall of 1:40 to 1:100.</p>${common}`;box.innerHTML=h;
+$('pr-lk').onchange=ev=>{push();o.kind=ev.target.value;S.lkind=o.kind;update()};bindLen('pr-len',v=>{const L=wlen(o)||1,f=v/L;o.x2=o.x1+(o.x2-o.x1)*f;o.y2=o.y1+(o.y2-o.y1)*f})}
 else if(SEL.t==='dim'){h=`<h2>Dimension</h2><p class="hint">Measures <b>${fmtL(wlen(o))}</b>.</p><div class="g2">${inp('pr-off','Distance from the points',lenIn(o.off))}<label>&nbsp;<button type="button" id="pr-sw">Other side</button></label></div>${common}`;box.innerHTML=h;
 bindLen('pr-off',v=>o.off=v);$('pr-sw').onclick=()=>{push();o.off=-o.off;update()}}
 else if(SEL.t==='text'){h=`<h2>Note</h2><div class="f"><label>Text<input type="text" id="pr-text" value="${esc(o.t)}"></label></div><div class="g2">${inp('pr-s','Text height',lenIn(o.s))}</div>${common}`;box.innerHTML=h;
@@ -974,6 +1000,7 @@ if($('pr-del'))$('pr-del').onclick=delSel}
 // ---------- library ----------
 function preview(k){const F=FT[k],W=F.s[0],H=F.s[1],m=Math.max(W,H,1)*1.15,kk=50/m;
 return`<svg viewBox="${-m/2} ${-m*.41} ${m} ${m*.82}" aria-hidden="true">${shape(F.d,W,H,F.c,kk,{...PE,paper:'#fff'})}</svg>`}
+$('lkind').innerHTML=Object.entries(LKIND).map(([k,v])=>`<option value="${k}">${v.l}</option>`).join('');$('lkind').onchange=e=>{S.lkind=e.target.value;setTool('line')};
 function library(){const q=$('libq').value.trim().toLowerCase(),grp=[...new Set(Object.values(FT).map(v=>v.g))];let h='';
 const rooms=Object.entries(RT).filter(([k,v])=>!q||v.l.toLowerCase().includes(q)||'room'.includes(q));
 if(rooms.length)h+=`<h3>Rooms</h3><div class="cards">${rooms.map(([k,v])=>`<button type="button" data-room="${k}"><svg viewBox="0 0 50 40" aria-hidden="true"><rect x="5" y="5" width="40" height="30" fill="${v.c}" stroke="#3b2e2e" stroke-width="3"/></svg>${v.l}</button>`).join('')}</div>`;
@@ -1043,8 +1070,8 @@ $('copy').onclick=async()=>{const t=[`${S.name||'Plan'} \u2014 Vastu check (nort
 try{await navigator.clipboard.writeText(t);$('copied').textContent='Copied.'}catch(err){$('copied').textContent='Copy was blocked by the browser.'}};
 // ---------- bill of quantities ----------
 const RATES0={fl_vit:110,fl_vit4:140,fl_ceramic:80,fl_marble:220,fl_granite:180,fl_kota:90,fl_wood:160,fl_deck:180,fl_carpet:90,fl_cement:45,fl_plain:60,
-w_brick:7500,w_aac:6200,w_rcc:14000,w_stone:6500,w_gyp:110,w_board:350,w_glass:450,plaster:35,paint:28,ceil:22,skirt:60,door:15000,mdoor:35000,win:700,slide:900,fan:3500,point:1200,platform:4500};
-const UNITS={fl:'sq ft',w_brick:'m\u00b3',w_aac:'m\u00b3',w_rcc:'m\u00b3',w_stone:'m\u00b3',w_gyp:'sq ft',w_board:'sq ft',w_glass:'sq ft',plaster:'sq ft',paint:'sq ft',ceil:'sq ft',skirt:'running ft',door:'each',mdoor:'each',win:'sq ft',slide:'sq ft',fan:'each',point:'each',platform:'running ft'};
+w_brick:7500,w_aac:6200,w_rcc:14000,w_stone:6500,w_gyp:110,w_board:350,w_glass:450,plaster:35,paint:28,ceil:22,skirt:60,door:15000,mdoor:35000,win:700,slide:900,fan:3500,point:1200,platform:4500,l_elec:45,l_water:90,l_hot:120,l_drain:160,l_gas:450,l_data:35,ppoint:2500,sump:85000,septic:95000};
+const UNITS={fl:'sq ft',w_brick:'m\u00b3',w_aac:'m\u00b3',w_rcc:'m\u00b3',w_stone:'m\u00b3',w_gyp:'sq ft',w_board:'sq ft',w_glass:'sq ft',plaster:'sq ft',paint:'sq ft',ceil:'sq ft',skirt:'running ft',door:'each',mdoor:'each',win:'sq ft',slide:'sq ft',fan:'each',point:'each',platform:'running ft',l_elec:'running ft',l_water:'running ft',l_hot:'running ft',l_drain:'running ft',l_gas:'running ft',l_data:'running ft',ppoint:'each',sump:'each',septic:'each'};
 const rate=k=>S.rates&&S.rates[k]!=null?S.rates[k]:RATES0[k];
 function boqLevel(acc){const ceilH=S.ceil;for(const r of S.rooms){const k='fl_'+floorDef(r);acc[k]=(acc[k]||0)+carpetA(r)}
 for(const w of S.walls){const t=wtOf(w),L=wlen(w),u=t.unit,key=u==='brick'?'w_brick':u==='aac'?'w_aac':u==='rcc'?'w_rcc':u==='stone'?'w_stone':u==='gyp'?'w_gyp':u==='board'?'w_board':'w_glass';
@@ -1054,13 +1081,13 @@ const per=S.rooms.reduce((s,r)=>{const z=sizes(r).i;return s+(r.shape==='ellipse
 const wallA=Math.max(0,per*ceilH-open),carpet=S.rooms.reduce((s,r)=>s+carpetA(r),0);
 acc.plaster=(acc.plaster||0)+wallA;acc.paint=(acc.paint||0)+wallA;acc.ceil=(acc.ceil||0)+carpet;acc.skirt=(acc.skirt||0)+Math.max(0,per-doors.reduce((s,f)=>s+f.w*2,0)-md.reduce((s,f)=>s+f.w,0));
 acc.door=(acc.door||0)+doors.length;acc.mdoor=(acc.mdoor||0)+md.length;acc.win=(acc.win||0)+wins.reduce((s,f)=>s+f.w*4,0);acc.slide=(acc.slide||0)+sl.reduce((s,f)=>s+f.w*7,0);
-acc.fan=(acc.fan||0)+S.furn.filter(f=>f.k==='fan').length;acc.point=(acc.point||0)+S.furn.filter(f=>f.k==='light'||f.k==='switch').length;
+acc.fan=(acc.fan||0)+S.furn.filter(f=>f.k==='fan').length;acc.point=(acc.point||0)+S.furn.filter(f=>['light','switch','sock','psock','acpt','tvpt'].includes(f.k)).length;for(const l of S.lines||[]){const k='l_'+(l.kind||'elec');acc[k]=(acc[k]||0)+wlen(l)}acc.ppoint=(acc.ppoint||0)+S.furn.filter(f=>['inlet','trap','outlet','wmpt','sink','basin','wc','iwc','shower'].includes(f.k)).length;acc.sump=(acc.sump||0)+S.furn.filter(f=>f.k==='sump').length;acc.septic=(acc.septic||0)+S.furn.filter(f=>f.k==='septic').length;
 acc.platform=(acc.platform||0)+S.furn.filter(f=>f.k==='platform'||f.k==='lplat').reduce((s,f)=>s+(f.k==='lplat'?f.w+f.h:Math.max(f.w,f.h)),0)}
 const BL={fl:k=>'Flooring: '+(MF[k.slice(3)]||MF.vit).l+', supply and lay',w_brick:'Brick masonry in cement mortar 1:6',w_aac:'AAC block masonry with jointing mortar',w_rcc:'RCC walls (reference only: priced with the structure)',w_stone:'Stone masonry',w_gyp:'Gypsum board partition on metal frame (wall area)',w_board:'Wooden / board partition (wall area)',w_glass:'Toughened glass partition (wall area)',
-plaster:'Internal plaster 12 mm, both faces of walls',paint:'Putty, primer and two coats of emulsion on walls',ceil:'Ceiling paint, putty and emulsion',skirting:'',skirt:'Skirting, matching floor',door:'Flush door with frame and fittings',mdoor:'Main door, teak / designer, with frame and lock',win:'Windows, aluminium / uPVC with glass (4 ft high)',slide:'Sliding balcony doors, aluminium / uPVC (7 ft high)',fan:'Ceiling fan with fixing',point:'Electrical points (light and switch)',platform:'Kitchen platform with granite top'};
+plaster:'Internal plaster 12 mm, both faces of walls',paint:'Putty, primer and two coats of emulsion on walls',ceil:'Ceiling paint, putty and emulsion',skirting:'',skirt:'Skirting, matching floor',door:'Flush door with frame and fittings',mdoor:'Main door, teak / designer, with frame and lock',win:'Windows, aluminium / uPVC with glass (4 ft high)',slide:'Sliding balcony doors, aluminium / uPVC (7 ft high)',l_elec:'Electrical conduit and wiring, PVC conduit with FR copper wire',l_data:'Data / TV cabling',l_water:'Cold water line, CPVC with fittings',l_hot:'Hot water line, CPVC with fittings',l_drain:'Drainage line, PVC with fittings',l_gas:'PNG gas line, copper / GI',ppoint:'Plumbing points (taps, traps, WC, basin connections)',sump:'Underground sump, RCC',septic:'Septic tank, RCC / brick',fan:'Ceiling fan with fixing',point:'Electrical points (lights, switches, sockets, AC and TV)',platform:'Kitchen platform with granite top'};
 let BROWS=[];
 function boq(){if(!S)return;link();const acc={},all=$('boq-all').checked,cur=S.fi;if(all){S.levels.forEach(L=>{useLevel(L);boqLevel(acc)});useLevel(S.levels[cur])}else boqLevel(acc);
-const order=[...Object.keys(acc).filter(k=>k.startsWith('fl_')).sort(),'w_brick','w_aac','w_rcc','w_stone','w_gyp','w_board','w_glass','plaster','paint','ceil','skirt','door','mdoor','win','slide','platform','fan','point'];
+const order=[...Object.keys(acc).filter(k=>k.startsWith('fl_')).sort(),'w_brick','w_aac','w_rcc','w_stone','w_gyp','w_board','w_glass','plaster','paint','ceil','skirt','door','mdoor','win','slide','platform','fan','point','l_elec','l_data','l_water','l_hot','l_drain','l_gas','ppoint','sump','septic'];
 const cur$=S.cur||'\u20b9',money=v=>cur$+' '+Math.round(v).toLocaleString('en-IN'),q2=(k,v)=>UNITS[k]==='each'?String(Math.round(v)):v.toFixed(UNITS[k]==='m\u00b3'?2:0);
 BROWS=order.filter(k=>acc[k]>.004).map((k,i)=>{const u=k.startsWith('fl_')?'sq ft':UNITS[k],nm=k.startsWith('fl_')?BL.fl(k):BL[k],q=acc[k],r=rate(k),amt=k==='w_rcc'?0:q*r;return{no:i+1,k,nm,q:q2(k,q),u,r,amt}});
 const sub=BROWS.reduce((s,r)=>s+r.amt,0),cont=sub*(S.cont??5)/100,gst=(sub+cont)*(S.gst??18)/100,tot=sub+cont+gst;
@@ -1168,7 +1195,7 @@ function xform(kind,ctr){const b=contentBox(),cx=ctr?ctr[0]:b.x+b.w/2,cy=ctr?ctr
 const P=(x,y)=>kind==='mx'?[2*cx-x,y]:kind==='my'?[x,2*cy-y]:kind==='r90'?[cx-(y-cy),cy+(x-cx)]:kind==='r270'?[cx+(y-cy),cy-(x-cx)]:[2*cx-x,2*cy-y];
 const rot=r=>kind==='mx'?(360-r)%360:kind==='my'?(540-r)%360:((r+turn)%360);
 for(const o of S.rooms){const a=P(o.x,o.y),c=P(o.x+o.w,o.y+o.h);o.x=Math.min(a[0],c[0]);o.y=Math.min(a[1],c[1]);o.w=Math.abs(c[0]-a[0]);o.h=Math.abs(c[1]-a[1])}
-for(const o of[...S.walls,...S.dims]){[o.x1,o.y1]=P(o.x1,o.y1);[o.x2,o.y2]=P(o.x2,o.y2);if(mir){if('bulge'in o)o.bulge=-(o.bulge||0);if('off'in o)o.off=-o.off}}
+for(const o of[...S.walls,...S.dims,...(S.lines||[])]){[o.x1,o.y1]=P(o.x1,o.y1);[o.x2,o.y2]=P(o.x2,o.y2);if(mir){if('bulge'in o)o.bulge=-(o.bulge||0);if('off'in o)o.off=-o.off}}
 for(const f of S.furn){[f.x,f.y]=P(f.x,f.y);f.rot=rot(f.rot||0);if(mir)f.flip=!f.flip}
 for(const t of S.texts){const tw=t.t.length*t.s*.55,c=P(t.x+tw/2,t.y-t.s/2);t.x=c[0]-tw/2;t.y=c[1]+t.s/2}
 for(const m of S.marks)[m.x,m.y]=P(m.x,m.y);
@@ -1197,17 +1224,17 @@ const loadJS=src=>new Promise((ok,no)=>{const sc=document.createElement('script'
 async function open3D(){$('v3').hidden=false;$('v3msg').textContent='Loading 3D\u2026';
 try{if(!window.THREE)await loadJS('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js');if(!THREE.OrbitControls)await loadJS('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js')}
 catch(e){$('v3msg').textContent='3D could not load. Check your connection and try again.';return}
-$('v3msg').textContent='';const first=!V3;if(first)init3D();build3D();if(first)setCam('3d');loop3D()}
+$('v3msg').textContent='';const first=!V3;if(first)init3D();build3D();if(first)setCam('3d',true);if(V3.hour!=null)sunAt(V3.hour);loop3D()}
 function init3D(){const T=THREE,cv=$('c3'),r=new T.WebGLRenderer({canvas:cv,antialias:true,preserveDrawingBuffer:true});r.setPixelRatio(Math.min(2,devicePixelRatio||1));r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;r.outputEncoding=T.sRGBEncoding;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.08;
 const sc=new T.Scene();{const c=document.createElement('canvas');c.width=4;c.height=256;const g=c.getContext('2d'),gr=g.createLinearGradient(0,0,0,256);gr.addColorStop(0,'#7fb0e6');gr.addColorStop(.55,'#cfe2f3');gr.addColorStop(1,'#f4f1ea');g.fillStyle=gr;g.fillRect(0,0,4,256);const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;sc.background=t}sc.fog=new T.Fog('#e7eef5',250,700);const cam=new T.PerspectiveCamera(45,1,.1,3000),ctl=new T.OrbitControls(cam,cv);ctl.enableDamping=true;ctl.maxPolarAngle=Math.PI*.495;
-sc.add(new T.HemisphereLight('#ffffff','#b8ad9c',.7));const sun=new T.DirectionalLight('#fff6e8',.85);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sc.add(sun);sc.add(sun.target);
+const hemi=new T.HemisphereLight('#ffffff','#b8ad9c',.7);sc.add(hemi);const sun=new T.DirectionalLight('#fff6e8',.85);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sc.add(sun);sc.add(sun.target);
 const gc=document.createElement('canvas');gc.width=gc.height=256;{const g=gc.getContext('2d');g.fillStyle='#6f9a4f';g.fillRect(0,0,256,256);for(let i=0;i<5000;i++){g.fillStyle=`hsl(${85+Math.random()*30},${35+Math.random()*25}%,${28+Math.random()*22}%)`;g.fillRect(Math.random()*256,Math.random()*256,1.5,3)}}
 const gt=new T.CanvasTexture(gc);gt.wrapS=gt.wrapT=T.RepeatWrapping;gt.repeat.set(80,80);gt.encoding=T.sRGBEncoding;
 const ground=new T.Mesh(new T.PlaneGeometry(600,600),new T.MeshStandardMaterial({map:gt,roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.y=-.02;ground.receiveShadow=true;sc.add(ground);
 const pave=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshStandardMaterial({color:'#d6d1c7',roughness:.95}));pave.rotation.x=-Math.PI/2;pave.position.y=-.01;pave.receiveShadow=true;sc.add(pave);
-V3={T,r,sc,camObj:cam,ctl,sun,ground,pave,root:null,tex:{},labels:[],kind:'3d'};const ro=new ResizeObserver(()=>size3D());ro.observe(cv);V3.ro=ro}
+V3={T,r,sc,camObj:cam,ctl,sun,hemi,ground,pave,root:null,tex:{},labels:[],kind:'3d'};const ro=new ResizeObserver(()=>size3D());ro.observe(cv);V3.ro=ro}
 function size3D(){if(!V3)return;const cv=$('c3'),w=cv.clientWidth||600,h=cv.clientHeight||400;V3.r.setSize(w,h,false);V3.camObj.aspect=w/h;V3.camObj.updateProjectionMatrix()}
-function loop3D(){if(VIEW!=='3d'||!V3)return;if(REC){requestAnimationFrame(loop3D);return}V3.ctl.update();V3.r.render(V3.sc,V3.camObj);labels3D();requestAnimationFrame(loop3D)}
+function loop3D(){if(VIEW!=='3d'||!V3)return;if(REC){requestAnimationFrame(loop3D);return}if(V3.tw){const w=V3.tw,k=Math.min(1,(performance.now()-w.s)/750),e=k<.5?4*k*k*k:1-(-2*k+2)**3/2,c=V3.camObj;c.position.lerpVectors(w.p0,w.p1,e);V3.ctl.target.lerpVectors(w.t0,w.t1,e);c.fov=w.f0+(w.f1-w.f0)*e;c.updateProjectionMatrix();if(k>=1)V3.tw=null}V3.ctl.update();V3.r.render(V3.sc,V3.camObj);labels3D();requestAnimationFrame(loop3D)}
 function canvasTex(key,draw,rep){const T=V3.T;if(V3.tex[key])return V3.tex[key];const c=document.createElement('canvas');c.width=c.height=256;draw(c.getContext('2d'),256);const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.encoding=T.sRGBEncoding;t.anisotropy=4;V3.tex[key]=t;return t}
 function imgTex(id){const T=V3.T;if(V3.tex['i'+id])return V3.tex['i'+id];const t=new T.TextureLoader().load(S.tex[id]);t.wrapS=t.wrapT=T.RepeatWrapping;t.encoding=T.sRGBEncoding;V3.tex['i'+id]=t;return t}
 function floorMat(r){const T=V3.T,m=MF[floorDef(r)]||MF.vit,c=r.fcol||m.c||r.col||(RT[r.type]||RT.passage).c,sz=r.ftile||m.s;let t;
@@ -1259,7 +1286,7 @@ const n=Math.max(1,Math.round(tw/2.2)),cm=new T.MeshStandardMaterial({color:'#c7
 case'chair':bx(W,1.5,D,mat,0,.75,0);bx(W,1.6,.15,mat,0,2.3,-D/2+.08);break;
 case'plant':{const pot=new T.Mesh(new T.CylinderGeometry(Math.min(W,D)*.3,Math.min(W,D)*.22,1,16),new T.MeshStandardMaterial({color:'#a0522d'}));pot.position.y=.5;add(pot);const leaf=new T.Mesh(new T.SphereGeometry(Math.min(W,D)*.5,16,12),new T.MeshStandardMaterial({color:'#3f8f4f',roughness:.9}));leaf.position.y=1+Math.min(W,D)*.45;leaf.castShadow=true;add(leaf);break}
 case'tank':{const c=new T.Mesh(new T.CylinderGeometry(Math.min(W,D)/2,Math.min(W,D)/2,h3,24),mat);c.position.y=z0+h3/2;c.castShadow=true;add(c);break}
-case'stairs':{const n=Math.max(4,Math.round(S.ceil/.6));for(let i=0;i<n;i++)bx(W,(i+1)*S.ceil/n,D/n,mat,0,(i+1)*S.ceil/n/2,D/2-(i+.5)*D/n);break}
+case'stairs':{const SH=fh,n=Math.max(4,Math.round(SH/.6));for(let i=0;i<n;i++)bx(W,(i+1)*SH/n,D/n,mat,0,(i+1)*S.ceil/n/2,D/2-(i+.5)*D/n);break}
 case'fan':{bx(.4,.2,.4,mat,0,z0,0);for(let i=0;i<3;i++){const bl=box(W*.48,.03,.35,mat,0,z0,0);bl.geometry.translate(W*.24,0,0);bl.position.set(0,z0,0);bl.rotation.y=i*2*Math.PI/3;add(bl)}break}
 case'car':bx(W,h3*.45,D,mat,0,h3*.3,0);bx(W*.85,h3*.4,D*.5,new T.MeshStandardMaterial({color:'#5b6b75',roughness:.2}),0,h3*.72,-D*.02);break;
 case'wc':bx(W,1.2,D*.28,mat,0,z0+1.4,-D/2+D*.14);{const c=new T.Mesh(new T.CylinderGeometry(W*.42,W*.32,1.3,18),mat);c.scale.z=1.25;c.position.set(0,.65,D*.12);c.castShadow=true;add(c)}break;
@@ -1268,16 +1295,25 @@ case'stove':bx(W,h3,D,dark,0,z0+h3/2,0);break;
 case'rug':bx(W,h3,D,mat,0,h3/2,0);break;
 default:bx(W,h3,D,mat,0,z0+h3/2,0)}
 gr.position.set(f.x,0,f.y);gr.rotation.y=-(f.rot||0)*Math.PI/180;if(f.flip)gr.scale.x=-1;root.add(gr)}
-const fbl=flatBox();if(fbl&&li>0)root.add(box(fbl.w+.75,.5,fbl.h+.75,new T.MeshStandardMaterial({color:'#cfcac2',roughness:.9}),fbl.x+fbl.w/2,-.25,fbl.y+fbl.h/2));
+const fbl=flatBox();if(fbl&&li>0){const sh=new T.Shape(),x0=fbl.x-.375,y0=fbl.y-.375,x1=fbl.x+fbl.w+.375,y1=fbl.y+fbl.h+.375;sh.moveTo(x0,-y0);sh.lineTo(x1,-y0);sh.lineTo(x1,-y1);sh.lineTo(x0,-y1);sh.lineTo(x0,-y0);
+for(const f of(S.levels[li-1].furn||[]).filter(f=>f.k==='stair')){const a=aabb(f),hl=new T.Path();hl.moveTo(a.x,-a.y);hl.lineTo(a.x,-(a.y+a.h));hl.lineTo(a.x+a.w,-(a.y+a.h));hl.lineTo(a.x+a.w,-a.y);hl.lineTo(a.x,-a.y);sh.holes.push(hl)}
+const sg=new T.ExtrudeGeometry(sh,{depth:.5,bevelEnabled:false});sg.rotateX(-Math.PI/2);const sm=new T.Mesh(sg,new T.MeshStandardMaterial({color:'#cfcac2',roughness:.9}));sm.position.y=-.5;sm.castShadow=sm.receiveShadow=true;root.add(sm)}
 if(fbl&&$('v3roof').checked&&li===S.levels.length-1&&!$('v3cut').checked)root.add(box(fbl.w+1.5,.5,fbl.h+1.5,new T.MeshStandardMaterial({color:'#bdb7ad',roughness:.9}),fbl.x+fbl.w/2,H+.25,fbl.y+fbl.h/2));
 base+=fh});if(only){let b2=0;for(let i=0;i<cur;i++)b2+=S.levels[i].fh||(S.ceil+.5);top.position.y=0}useLevel(S.levels[cur]);V3.totH=Math.max(S.ceil,base);const fb=fbC;
 const D=Math.max(fb.w,fb.h);V3.ground.position.set(fb.x+fb.w/2,-.02,fb.y+fb.h/2);V3.pave.scale.set(fb.w+14,fb.h+14,1);V3.pave.position.set(fb.x+fb.w/2,-.01,fb.y+fb.h/2);V3.sun.position.set(fb.x+fb.w/2+D*.6,D*1.4+V3.totH,fb.y+fb.h/2-D*.9);V3.sun.target.position.set(fb.x+fb.w/2,0,fb.y+fb.h/2);
-const sc=V3.sun.shadow.camera;sc.left=sc.bottom=-D;sc.right=sc.top=D;sc.near=1;sc.far=D*5+V3.totH*2;sc.updateProjectionMatrix();V3.fb=fb;size3D()}
-function setCam(kind){const fb=V3.fb||contentBox(),cx=fb.x+fb.w/2,cz=fb.y+fb.h/2,D=Math.max(fb.w,fb.h),cam=V3.camObj,ctl=V3.ctl;V3.kind=kind;
+const sc=V3.sun.shadow.camera;sc.left=sc.bottom=-D;sc.right=sc.top=D;sc.near=1;sc.far=D*5+V3.totH*2;sc.updateProjectionMatrix();V3.fb=fb;if(V3.hour!=null)sunAt(V3.hour);size3D()}
+// sun position by time of day (north India latitude, roughly): rises east, passes south, sets west
+function sunAt(hr){if(!V3||!V3.fb)return;const fb=V3.fb,cx=fb.x+fb.w/2,cz=fb.y+fb.h/2,D=Math.max(fb.w,fb.h),R=D*1.6+(V3.totH||10),f=Math.max(0,Math.min(1,(hr-6)/13)),b=(90+180*f)*Math.PI/180,el=Math.sin(Math.PI*f)*(66*Math.PI/180),th=S.north*Math.PI/180;
+const dx=Math.sin(th+b),dz=-Math.cos(th+b);V3.sun.position.set(cx+dx*Math.cos(el)*R,Math.max(1,Math.sin(el)*R),cz+dz*Math.cos(el)*R);V3.sun.target.position.set(cx,0,cz);
+const low=1-Math.sin(Math.PI*f);V3.sun.color.setHSL(.09,.6+low*.3,.95-low*.25);V3.sun.intensity=.25+.75*Math.sin(Math.PI*f);V3.hemi.intensity=.35+.4*Math.sin(Math.PI*f);V3.hour=hr;
+const hh=Math.floor(hr),mm=Math.round((hr-hh)*60);$('v3sunt').textContent=`${hh}:${String(mm).padStart(2,'0')}`;$('v3sun').value=hr}
+$('v3sun').oninput=e=>sunAt(+e.target.value);
+let dayT=0;$('v3day').onclick=()=>{if(dayT){cancelAnimationFrame(dayT);dayT=0;$('v3day').textContent='Play day';return}$('v3day').textContent='Stop';const t0=performance.now(),step=()=>{const k=((performance.now()-t0)/12000)%1;sunAt(6+13*k);dayT=requestAnimationFrame(step)};step()};
+function setCam(kind,instant){const _c=V3.camObj,p0=_c.position.clone(),t0=V3.ctl.target.clone(),f0=_c.fov;const fb=V3.fb||contentBox(),cx=fb.x+fb.w/2,cz=fb.y+fb.h/2,D=Math.max(fb.w,fb.h),cam=V3.camObj,ctl=V3.ctl;V3.kind=kind;
 document.querySelectorAll('[data-cam]').forEach(b=>b.classList.toggle('on',b.dataset.cam===kind));
 const th=S.north*Math.PI/180,nv=[Math.sin(th),-Math.cos(th)],dir={N:nv,S:[-nv[0],-nv[1]],E:[-nv[1],nv[0]],W:[nv[1],-nv[0]]}[kind];
 const TH=V3.totH||S.ceil;walkReset();for(const c of V3.ceils||[])c.visible=kind==='walk';if(kind==='walk'){let b=0;for(let i=0;i<S.fi;i++)b+=S.levels[i].fh||(S.ceil+.5);V3.walkBase=b;const r=(SEL&&SEL.t==='room'&&obj(SEL))||S.rooms.find(x=>x.type==='living')||S.rooms[0];if(r){const wide=r.w>=r.h;walkTo(wide?r.x+1.2:r.x+r.w/2,wide?r.y+r.h/2:r.y+r.h-1.2,wide?Math.PI/2:0)}else walkTo(cx,cz,0);toast('Drag to look around. Arrow keys or W A S D to walk.');return}if(kind==='3d'){cam.fov=45;cam.position.set(cx+D*.75+TH*.3,D*.95+TH,cz+D*1.05+TH*.3)}else if(kind==='top'){cam.fov=45;cam.position.set(cx,D*1.45,cz+.01)}else{cam.fov=16;const dist=D*3.6;cam.position.set(cx+dir[0]*dist,TH*.5,cz+dir[1]*dist)}
-cam.updateProjectionMatrix();ctl.target.set(cx,kind==='3d'?TH*.3:kind==='top'?0:TH*.5,cz);ctl.update()}
+cam.updateProjectionMatrix();ctl.target.set(cx,kind==='3d'?TH*.3:kind==='top'?0:TH*.5,cz);ctl.update();if(!instant&&p0.lengthSq()>0){V3.tw={p0,t0,f0,p1:cam.position.clone(),t1:ctl.target.clone(),f1:cam.fov,s:performance.now()};cam.position.copy(p0);ctl.target.copy(t0);cam.fov=f0;cam.updateProjectionMatrix()}}
 // walk at eye level: arrow keys or W A S D move, drag to look around
 function walkTo(x,z,yaw){const cam=V3.camObj,ctl=V3.ctl,eye=5.3+(V3.walkBase||0);cam.fov=75;cam.updateProjectionMatrix();cam.position.set(x,eye,z);ctl.target.set(x+Math.sin(yaw)*.1,eye-.025,z-Math.cos(yaw)*.1);ctl.minDistance=ctl.maxDistance=.1;ctl.enableZoom=false;ctl.update()}
 function walkReset(){const ctl=V3.ctl;ctl.minDistance=0;ctl.maxDistance=Infinity;ctl.enableZoom=true}
@@ -1289,7 +1325,8 @@ async function recordVideo(kind){if(!V3||REC)return;const cv=$('c3');if(!cv.capt
 const mt=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';const st=cv.captureStream(30),rec=new MediaRecorder(st,mt?{mimeType:mt,videoBitsPerSecond:6e6}:{}),chunks=[];rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
 const badge=document.createElement('div');badge.className='v3rec';$('v3').appendChild(badge);const fb=V3.fb||contentBox(),cx=fb.x+fb.w/2,cz=fb.y+fb.h/2,D=Math.max(fb.w,fb.h),TH=V3.totH||S.ceil,cam=V3.camObj,ctl=V3.ctl;ctl.enabled=false;
 const ease=t=>t<.5?2*t*t:1-(-2*t+2)**2/2;let shots=[];
-if(kind==='orbit'){shots=[{d:12,f:t=>{const a=t*Math.PI*2;cam.fov=45;cam.position.set(cx+Math.sin(a)*D*1.25,D*.75+TH*.6,cz+Math.cos(a)*D*1.25);ctl.target.set(cx,TH*.3,cz)}}]}
+if(kind==='sun'){shots=[{d:14,f:t=>{const a=.6+t*.5;cam.fov=45;cam.position.set(cx+Math.sin(a)*D*1.2,D*.8+TH*.6,cz+Math.cos(a)*D*1.2);ctl.target.set(cx,TH*.3,cz);sunAt(6+13*t)}}]}
+else if(kind==='orbit'){shots=[{d:12,f:t=>{const a=t*Math.PI*2;cam.fov=45;cam.position.set(cx+Math.sin(a)*D*1.25,D*.75+TH*.6,cz+Math.cos(a)*D*1.25);ctl.target.set(cx,TH*.3,cz)}}]}
 else{const rooms=S.rooms.filter(r=>r.w>3&&r.h>3),base=(()=>{let b=0;for(let i=0;i<S.fi;i++)b+=S.levels[i].fh||(S.ceil+.5);return b})(),eye=base+5.3;
 shots.push({d:3,f:t=>{const a=ease(t)*.6;cam.fov=45;cam.position.set(cx+Math.sin(a)*D*1.1,D*.9+TH*.4,cz+Math.cos(a)*D*1.1);ctl.target.set(cx,base,cz)}});
 let prev=[cx+Math.sin(.6)*D*1.1,D*.9+TH*.4,cz+Math.cos(.6)*D*1.1];
@@ -1312,8 +1349,38 @@ $('v3cut').onchange=$('v3one').onchange=$('v3roof').onchange=()=>{if(V3){build3D
 $('v3png').onclick=async()=>{if(!V3)return;V3.r.render(V3.sc,V3.camObj);const blob=await new Promise(r=>$('c3').toBlob(r,'image/png'));if(blob)saveFile(fname('png').replace(/\.png$/,'-3d.png'),blob).then(ok=>toast(ok?'3D image saved':'Saving is available when the plan is open in claude.ai'))};
 function sched3D(){if(VIEW!=='3d'||!V3)return;clearTimeout(v3T);v3T=setTimeout(build3D,250)}
 
+// ---------- zip, DXF and 3D model exports ----------
+function crc32(u){const t=crc32.t||(crc32.t=Array.from({length:256},(_,n)=>{let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;return c>>>0}));let c=-1;for(let i=0;i<u.length;i++)c=t[(c^u[i])&255]^(c>>>8);return(c^-1)>>>0}
+function zipBlob(files){const en=new TextEncoder(),parts=[],cen=[];let off=0;for(const f of files){const nm=en.encode(f.name),d=f.data,cr=crc32(d),h=new DataView(new ArrayBuffer(30));
+h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(12,0x21,true);h.setUint32(14,cr,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nm.length,true);parts.push(new Uint8Array(h.buffer),nm,d);
+const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(14,0x21,true);c.setUint32(16,cr,true);c.setUint32(20,d.length,true);c.setUint32(24,d.length,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);cen.push(new Uint8Array(c.buffer),nm);off+=30+nm.length+d.length}
+const cs=cen.reduce((s,a)=>s+a.length,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);return new Blob([...parts,...cen,new Uint8Array(e.buffer)],{type:'application/zip'})}
+function dxfText(){const o=[],P=(...a)=>{for(const v of a)o.push(String(v))},f4=v=>(+v).toFixed(4),LN=(x1,y1,x2,y2,ly)=>P(0,'LINE',8,ly,10,f4(x1),20,f4(-y1),30,0,11,f4(x2),21,f4(-y2),31,0),
+TX=(x,y,h,t,ly)=>P(0,'TEXT',8,ly,10,f4(x),20,f4(-y),30,0,40,f4(h),1,String(t).replace(/[\r\n]+/g,' ').replace(/[^\x20-\x7e]/g,c=>({'\u2032':"'",'\u2033':'"','\u00d7':'x','\u00bd':'.5','\u00b7':'-','\u2014':'-'}[c]||''))),PL=(pts,ly,close=true)=>{for(let i=0;i<pts.length-(close?0:1);i++){const a=pts[i],b=pts[(i+1)%pts.length];LN(a[0],a[1],b[0],b[1],ly)}};
+const lays=[['WALLS',7],['ROOMS',8],['FURNITURE',5],['DOORS',3],['DIMENSIONS',1],['TEXT',7],['SERVICES',30],['FLOOR-BELOW',9]];
+P(0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1009',9,'$INSUNITS',70,2,0,'ENDSEC',0,'SECTION',2,'TABLES',0,'TABLE',2,'LAYER',70,lays.length);for(const[n,c]of lays)P(0,'LAYER',2,n,70,0,62,c,6,'CONTINUOUS');P(0,'ENDTAB',0,'ENDSEC',0,'SECTION',2,'ENTITIES');
+for(const w of S.walls){const N=arcOf(w)?24:1,side=sg=>{const pts=[];for(let i=0;i<=N;i++){const t=i/N,p=ptAt(w,t),a=ptAt(w,Math.max(0,t-.01)),b=ptAt(w,Math.min(1,t+.01)),L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;pts.push([p[0]+sg*(b[1]-a[1])/L*w.t/2,p[1]-sg*(b[0]-a[0])/L*w.t/2])}return pts};
+const A=side(1),B=side(-1);PL(A,'WALLS',false);PL(B,'WALLS',false);LN(A[0][0],A[0][1],B[0][0],B[0][1],'WALLS');LN(A[N][0],A[N][1],B[N][0],B[N][1],'WALLS')}
+for(const r of S.rooms){if(r.shape==='ellipse'){const pts=[];for(let i=0;i<48;i++){const a=i/48*2*Math.PI;pts.push([r.x+r.w/2+Math.cos(a)*r.w/2,r.y+r.h/2+Math.sin(a)*r.h/2])}PL(pts,'ROOMS');if(!r.nowall)PL(pts,'WALLS')}else{const pts=[[r.x,r.y],[r.x+r.w,r.y],[r.x+r.w,r.y+r.h],[r.x,r.y+r.h]];PL(pts,'ROOMS');if(!r.nowall)PL(pts,'WALLS')}
+const z=sizes(r).i;TX(r.x+.6,r.y+1.4,.7,r.label,'TEXT');TX(r.x+.6,r.y+2.4,.45,`${fmtL(z.w)} x ${fmtL(z.h)}  ${Math.round(carpetA(r))} sq ft`,'TEXT')}
+for(const f of S.furn){const F=FT[f.k];if(!F)continue;const a=(f.rot||0)*Math.PI/180,c=Math.cos(a),s2=Math.sin(a),pt=(lx,ly)=>[f.x+lx*c-ly*s2,f.y+lx*s2+ly*c],ly=OPEN.includes(F.d)?'DOORS':'FURNITURE';
+PL([pt(-f.w/2,-f.h/2),pt(f.w/2,-f.h/2),pt(f.w/2,f.h/2),pt(-f.w/2,f.h/2)],ly);if(F.d==='door'){const sx=f.flip?-1:1,h0=pt(-sx*f.w/2,0),h1=pt(-sx*f.w/2,-f.w);LN(h0[0],h0[1],h1[0],h1[1],'DOORS');let prev=h1;for(let i=1;i<=12;i++){const t=i/12*Math.PI/2,p=pt(-sx*f.w/2+sx*Math.sin(t)*f.w,-Math.cos(t)*f.w);LN(prev[0],prev[1],p[0],p[1],'DOORS');prev=p}}
+else if(!OPEN.includes(F.d)&&Math.max(f.w,f.h)>1.5)TX(f.x-Math.min(f.w,4)/2,f.y,.35,f.label||F.l,'FURNITURE')}
+for(const d of S.dims){const n=dnorm(d),a=[d.x1+n[0]*d.off,d.y1+n[1]*d.off],b=[d.x2+n[0]*d.off,d.y2+n[1]*d.off];LN(a[0],a[1],b[0],b[1],'DIMENSIONS');LN(d.x1,d.y1,a[0],a[1],'DIMENSIONS');LN(d.x2,d.y2,b[0],b[1],'DIMENSIONS');TX((a[0]+b[0])/2,(a[1]+b[1])/2-.3,.5,fmtL(wlen(d)),'DIMENSIONS')}
+for(const t of S.texts)TX(t.x,t.y,t.s*.8,t.t,'TEXT');for(const l of S.lines||[])LN(l.x1,l.y1,l.x2,l.y2,'SERVICES');
+if(S.fi>0){const G=S.levels[S.fi-1];for(const w of G.walls||[])LN(w.x1,w.y1,w.x2,w.y2,'FLOOR-BELOW')}
+P(0,'ENDSEC',0,'EOF');return o.join('\r\n')}
+$('ex-dxf').onclick=()=>{link();const nm=((S.name||'plan')+(S.levels.length>1?' '+S.levels[S.fi].name:'')).replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-')||'plan';
+const z=zipBlob([{name:nm+'.dxf',data:new TextEncoder().encode(dxfText())},{name:'README.txt',data:new TextEncoder().encode('Drawing units: feet. Layers: WALLS, ROOMS, FURNITURE, DOORS, DIMENSIONS, TEXT, SERVICES. Exported from Vastu plan studio.\r\n')}]);saveFile(nm+'-dxf.zip',z)};
+async function exp3D(kind){if(!V3){toast('Open the 3D view first');return}try{if(!THREE.STLExporter&&kind==='stl')await loadJS('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/STLExporter.js');if(!THREE.GLTFExporter&&kind==='glb')await loadJS('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/GLTFExporter.js')}catch(e){toast('The exporter could not load. Check your connection.');return}
+const root=V3.root,hidden=(V3.ceils||[]).map(c=>[c,c.parent]);for(const[c,p2]of hidden)p2&&p2.remove(c);
+try{if(kind==='stl'){root.scale.setScalar(3.048);root.updateMatrixWorld(true);const dv=new THREE.STLExporter().parse(root,{binary:true});root.scale.setScalar(1);root.updateMatrixWorld(true);await saveFile(fname('stl'),new Blob([dv.buffer||dv]));toast('STL saved at 1:100 scale in millimetres, ready for 3D printing')}
+else{const buf=await new Promise((ok,no)=>new THREE.GLTFExporter().parse(root,ok,{binary:true,onlyVisible:true}));const z=zipBlob([{name:'model.glb',data:new Uint8Array(buf)}]);await saveFile(fname('zip').replace(/\.zip$/,'-3d-glb.zip'),z);toast('GLB model saved (units: feet). Unzip and open in Blender, SketchUp or Unreal')}}
+finally{for(const[c,p2]of hidden)p2&&p2.add(c)}}
+$('v3stl').onclick=()=>exp3D('stl');$('v3glb').onclick=()=>exp3D('glb');
+
 // ---------- start ----------
-function norm(o){const b=SAMPLE();const n={...b,...o,lay:{...b.lay,...(o.lay||{})}};for(const k of['rooms','walls','furn','dims','texts','marks'])n[k]=Array.isArray(o[k])?o[k]:[];n.v=3;n.tex=o.tex&&typeof o.tex==='object'?o.tex:{};if(!Array.isArray(n.levels)||!n.levels.length){n.levels=[{id:'L1',name:'Ground floor',fh:(n.ceil||10)+.5}];n.fi=0}if(n.fi==null||!n.levels[n.fi])n.fi=0;const L=n.levels[n.fi];for(const k of LK)L[k]=n[k];return n}
+function norm(o){const b=SAMPLE();const n={...b,...o,lay:{...b.lay,...(o.lay||{})}};for(const k of['rooms','walls','furn','dims','texts','marks','lines'])n[k]=Array.isArray(o[k])?o[k]:[];n.v=3;n.tex=o.tex&&typeof o.tex==='object'?o.tex:{};if(!Array.isArray(n.levels)||!n.levels.length){n.levels=[{id:'L1',name:'Ground floor',fh:(n.ceil||10)+.5}];n.fi=0}if(n.fi==null||!n.levels[n.fi])n.fi=0;const L=n.levels[n.fi];for(const k of LK)L[k]=n[k];return n}
 function start(d){let s=d&&d.rooms&&d.v===3?d:null;try{IMG=localStorage.getItem('vastu-plan-img')}catch(e){}
 if(!s){try{s=JSON.parse(localStorage.getItem(KEY))}catch(e){}}
 if(!s){try{const o=JSON.parse(localStorage.getItem('vastu-plan-v2'));if(o&&o.rooms)s=migrate(o)}catch(e){}}

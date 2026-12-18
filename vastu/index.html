@@ -224,7 +224,8 @@ footer{color:var(--soft);font-size:14px}
 <h2>Units and snapping</h2>
 <div class="g2"><label>Units<select id="st-units"><option value="ft">Feet and inches</option><option value="m">Metres</option></select></label>
 <label>Room sizes measured<select id="st-mode"><option value="i">Inside (clear, carpet)</option><option value="c">Wall centre</option><option value="o">Outside (built-up)</option></select></label>
-<label>Snap to<select id="st-snap"><option value="0">Off</option><option value="0.0833333">1 inch</option><option value="0.25">3 inches</option><option value="0.5">6 inches</option><option value="1">1 foot</option></select></label></div>
+<label>Snap to grid<select id="st-snap"><option value="0">Off (free)</option><option value="1">1 mm</option><option value="2">1/8 inch</option><option value="3">1 inch</option><option value="4">3 inches</option><option value="5">6 inches</option><option value="6">1 foot</option></select></label></div>
+<label class="chk"><input type="checkbox" id="st-link"> When I resize a room, also move shared walls and shrink or grow the neighbouring room</label>
 <h2>For quantities</h2>
 <div class="g2"><label>Ceiling height<input type="text" id="st-ceil" inputmode="decimal"></label><label>Floor tile size<input type="text" id="st-tile" inputmode="decimal"></label>
 <label>Wastage %<input type="number" id="st-waste" min="0" max="30" step="1"></label><label>New wall thickness<input type="text" id="st-wt" inputmode="decimal"></label></div>
@@ -457,7 +458,7 @@ const furnFill=f=>f.tex&&S.tex&&S.tex[f.tex]?`url(#ft-${f.id})`:(f.col||(f.mat&&
 function pickTex(cb){const i=$('texin');i.onchange=()=>{const f=i.files[0];i.value='';if(!f)return;const im=new Image();im.onload=()=>{const k=Math.min(1,320/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.max(1,im.width*k);c.height=Math.max(1,im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(im.src);
 const id='x'+Date.now().toString(36);S.tex=S.tex||{};S.tex[id]=c.toDataURL('image/jpeg',.8);cb(id)};im.src=URL.createObjectURL(f)};i.click()}
 const LAYERS=[['grid','Grid'],['ghost','Show floor below faintly'],['photo','Plan photo'],['rooms','Rooms'],['floors','Floor finishes'],['labels','Room names and areas'],['autodims','Room dimensions'],['walls','Walls'],['hatch','Wall material hatching'],['furn','Furniture and fittings'],['shadows','Presentation shadows'],['dims','Dimension lines'],['lines','Electrical and plumbing lines'],['text','Notes'],['zones','Vastu zones'],['marks','Vastu markers']];
-const SNAPS=[0,1/12,.25,.5,1];
+const SNAPS=[0,1/304.8,1/96,1/12,.25,.5,1];
 
 // ---------- state ----------
 let S,IMG=null,SEL=null,TOOL='select',CLIP=null,M=null,act=null,DL=null;
@@ -469,7 +470,7 @@ const CAM={x:20,y:16,z:18};
 
 function SAMPLE(){const q=1.5,R=(id,type,label,x,y,w,h)=>({id,type,label,x:x*q,y:y*q,w:w*q,h:h*q});
 const F=(id,k,x,y,w,h,rot)=>({id,k,label:FT[k].l,x:x*q,y:y*q,w,h,rot,flip:false});
-return{v:3,name:'Flat H903',flat:'H903',by:'',addr:'2BHK, main door facing west. Layout to be confirmed on site.',units:'ft',snap:.5,north:0,ceil:10,tile:2,waste:5,wt:.75,
+return{v:3,name:'Flat H903',flat:'H903',by:'',addr:'2BHK, main door facing west. Layout to be confirmed on site.',units:'ft',snap:1/12,north:0,ceil:10,tile:2,waste:5,wt:.75,
 lay:{grid:1,ghost:1,shadows:1,lines:1,photo:1,rooms:1,floors:1,labels:1,autodims:1,walls:1,hatch:1,furn:1,dims:1,text:1,zones:1,marks:1},photo:null,
 rooms:[R('r1','kitchen','Kitchen',4,2,8,6),R('r2','dining','Dining',12,2,7,6),R('r3','bed','Bedroom 2',19,2,9,8),R('r4','living','Living room',4,8,11,7),R('r5','toilet','Common toilet',21,10,7,4),R('r6','master','Master bedroom',4,15,12,6),R('r7','toilet','Attached bath',16,15,5,6),R('r8','balcony','Balcony',21,14,7,7),R('r9','passage','Passage',15,10,6,5)],
 walls:[],
@@ -491,7 +492,7 @@ const save=()=>{try{link();localStorage.setItem(KEY,JSON.stringify(S))}catch(e){
 
 // ---------- units ----------
 const U=()=>S.units;
-function fmtL(ft){if(U()==='m')return(ft*.3048).toFixed(2)+' m';const neg=ft<0;ft=Math.abs(ft);let f=Math.floor(ft),i=Math.round((ft-f)*24)/2;if(i>=12){f++;i=0}const ins=i?(Math.floor(i)||(i%1?'':'0'))+(i%1?'\u00bd':'')+'\u2033':'';return(neg?'-':'')+(f||!ins?f+'\u2032':'')+ins}
+function fmtL(ft){if(U()==='m'){const mm=ft*304.8;return Math.abs(mm)<1000?Math.round(mm)+' mm':(mm/1000).toFixed(3)+' m'}const neg=ft<0;ft=Math.abs(ft);let f=Math.floor(ft+1e-9),e8=Math.round((ft-f)*96);if(e8>=96){f++;e8=0}const inch=Math.floor(e8/8),fr=e8%8,FR=['','\u215b','\u00bc','\u215c','\u00bd','\u215d','\u00be','\u215e'][fr],ins=inch||fr?(inch||(fr?'':'0'))+FR+'\u2033':'';return(neg?'-':'')+(f||!ins?f+'\u2032':'')+ins}
 function fmtA(sq){return U()==='m'?(sq*.092903).toFixed(1)+' m\u00b2':Math.round(sq)+' sq ft'}
 function parseL(str){str=String(str).trim().toLowerCase();if(!str)return NaN;
 const m=str.match(/^(-?\d+(?:\.\d+)?)\s*(?:'|ft|\u2032|feet)\s*(?:(\d+(?:\.\d+)?)\s*(?:"|in|\u2033)?)?$/);if(m)return +m[1]+(m[2]?+m[2]/12:0);
@@ -500,7 +501,7 @@ const mm=str.match(/^(\d+(?:\.\d+)?)\s*mm$/);if(mm)return mm[1]/304.8;
 const cm=str.match(/^(\d+(?:\.\d+)?)\s*cm$/);if(cm)return cm[1]/30.48;
 const mt=str.match(/^(\d+(?:\.\d+)?)\s*m$/);if(mt)return mt[1]/.3048;
 const v=parseFloat(str);if(isNaN(v))return NaN;return U()==='m'?v/.3048:v}
-const lenIn=v=>U()==='m'?(v*.3048).toFixed(2):fmtL(v);
+const lenIn=v=>U()==='m'?String(Math.round(v*304.8))+'mm':fmtL(v);
 
 // ---------- geometry and Vastu ----------
 const snap=v=>S.snap?Math.round(v/S.snap)*S.snap:Math.round(v*1000)/1000;
@@ -516,17 +517,20 @@ const inRoom=(r,x,y)=>{if(r.shape==='ellipse'){const a=(x-r.x-r.w/2)/(r.w/2),b=(
 const roomAt=(x,y)=>{for(let i=S.rooms.length-1;i>=0;i--){const r=S.rooms[i];if(inRoom(r,x,y))return r}return null};
 const radOf=r=>r.shape==='round'?Math.max(0,Math.min(r.rad||0,r.w/2,r.h/2)):0;
 // wall thickness on each side of a room, and its inside / centre / outside sizes
-function sideT(r,side){const hz=side==='n'||side==='s',line=side==='n'?r.y:side==='s'?r.y+r.h:side==='w'?r.x:r.x+r.w,a0=hz?r.x:r.y,a1=hz?r.x+r.w:r.y+r.h;let t=0;
-for(const w of S.walls){if(arcOf(w))continue;if(hz?(Math.abs(w.y1-line)<.04&&Math.abs(w.y2-line)<.04&&Math.max(w.x1,w.x2)>a0+.05&&Math.min(w.x1,w.x2)<a1-.05):(Math.abs(w.x1-line)<.04&&Math.abs(w.x2-line)<.04&&Math.max(w.y1,w.y2)>a0+.05&&Math.min(w.y1,w.y2)<a1-.05))t=Math.max(t,w.t)}
+// a room rectangle is its clear inside size; each wall's inside face sits on the room edge
+function sideT(r,side){const hz=side==='n'||side==='s',edge=side==='n'?r.y:side==='s'?r.y+r.h:side==='w'?r.x:r.x+r.w,sg=side==='n'||side==='w'?-1:1,a0=hz?r.x:r.y,a1=hz?r.x+r.w:r.y+r.h;let t=0;
+for(const w of S.walls){if(arcOf(w))continue;if(hz){if(Math.abs(w.y1-w.y2)<.02&&Math.abs(w.y1-sg*w.t/2-edge)<.03&&Math.max(w.x1,w.x2)>a0+.05&&Math.min(w.x1,w.x2)<a1-.05)t=Math.max(t,w.t)}
+else if(Math.abs(w.x1-w.x2)<.02&&Math.abs(w.x1-sg*w.t/2-edge)<.03&&Math.max(w.y1,w.y2)>a0+.05&&Math.min(w.y1,w.y2)<a1-.05)t=Math.max(t,w.t)}
 if(!r.nowall)t=Math.max(t,r.wt||.375);return t}
 function sizes(r){const n=sideT(r,'n'),s2=sideT(r,'s'),w=sideT(r,'w'),e=sideT(r,'e'),dx=(w+e)/2,dy=(n+s2)/2;
-return{c:{w:r.w,h:r.h},i:{w:Math.max(.1,r.w-dx),h:Math.max(.1,r.h-dy)},o:{w:r.w+dx,h:r.h+dy},dx,dy,t:{n,s:s2,w,e}}}
+return{i:{w:r.w,h:r.h},c:{w:r.w+dx,h:r.h+dy},o:{w:r.w+2*dx,h:r.h+2*dy},dx,dy,t:{n,s:s2,w,e}}}
 const MODE=()=>S.dimMode||'i',MODEN={i:'Inside (clear)',c:'Wall centre',o:'Outside'};
 function areaWH(r,w,h){if(r.shape==='ellipse')return Math.PI*w*h/4;const q=radOf(r);return w*h-(4-Math.PI)*q*q}
 const dimsM=(r,m=MODE())=>sizes(r)[m];
 const carpetA=r=>{const z=sizes(r).i;return areaWH(r,z.w,z.h)};
 function rArea(r){if(r.shape==='ellipse')return Math.PI*r.w*r.h/4;const q=radOf(r);return r.w*r.h-(4-Math.PI)*q*q}
 function rPer(r){if(r.shape==='ellipse'){const a=r.w/2,b=r.h/2;return Math.PI*(3*(a+b)-Math.sqrt((3*a+b)*(a+3*b)))}const q=radOf(r);return 2*(r.w+r.h)-8*q+2*Math.PI*q}
+function roomShapeX(r,d,ex){return roomShape({...r,x:r.x-d,y:r.y-d,w:r.w+2*d,h:r.h+2*d,rad:r.rad?r.rad+d:r.rad},ex)}
 function roomShape(r,ex){if(r.shape==='ellipse')return`<ellipse cx="${r.x+r.w/2}" cy="${r.y+r.h/2}" rx="${r.w/2}" ry="${r.h/2}" ${ex}/>`;const q=radOf(r);return`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" ${q?`rx="${q}" ry="${q}"`:''} ${ex}/>`}
 function wallDir(box,x,y){const d=[[y-box.y,0],[box.x+box.w-x,90],[box.y+box.h-y,180],[x-box.x,270]].sort((p,q)=>p[0]-q[0])[0][1];return dirOf(d)}
 const judge=(g,b,d)=>g.includes(d)?'good':b.includes(d)?'bad':'ok';
@@ -549,38 +553,54 @@ function arcOf(w){const s=w.bulge||0,c=Math.hypot(w.x2-w.x1,w.y2-w.y1);if(Math.a
 const n=[(w.y2-w.y1)/c,-(w.x2-w.x1)/c],mx=(w.x1+w.x2)/2+n[0]*s,my=(w.y1+w.y2)/2+n[1]*s,r=(c*c/4+s*s)/(2*Math.abs(s)),sg=Math.sign(s),cx=mx-n[0]*sg*r,cy=my-n[1]*sg*r;
 const D=4*Math.atan(2*Math.abs(s)/c),a1=Math.atan2(w.y1-cy,w.x1-cx),a2=Math.atan2(w.y2-cy,w.x2-cx),dir=Math.abs(nda(a1+D-a2))<Math.abs(nda(a1-D-a2))?1:-1;return{cx,cy,r,a1,D,dir,mx,my}}
 const wlen=w=>{const a=arcOf(w);return a?a.r*a.D:Math.hypot(w.x2-w.x1,w.y2-w.y1)};
-function wpath(w){const a=arcOf(w);return a?`M${w.x1} ${w.y1}A${a.r} ${a.r} 0 ${a.D>Math.PI?1:0} ${a.dir>0?1:0} ${w.x2} ${w.y2}`:`M${w.x1} ${w.y1}L${w.x2} ${w.y2}`}
+function wext(w){const L=Math.hypot(w.x2-w.x1,w.y2-w.y1)||1,ux=(w.x2-w.x1)/L,uy=(w.y2-w.y1)/L,e1=w.e1??w.t/2,e2=w.e2??w.t/2;return[w.x1-ux*e1,w.y1-uy*e1,w.x2+ux*e2,w.y2+uy*e2]}
+function wpath(w){const a=arcOf(w);if(a)return`M${w.x1} ${w.y1}A${a.r} ${a.r} 0 ${a.D>Math.PI?1:0} ${a.dir>0?1:0} ${w.x2} ${w.y2}`;const q=wext(w);return`M${q[0]} ${q[1]}L${q[2]} ${q[3]}`}
 function wmid(w){const a=arcOf(w);return a?[a.mx,a.my]:[(w.x1+w.x2)/2,(w.y1+w.y2)/2]}
 function ptAt(w,t){const a=arcOf(w);if(!a)return[w.x1+(w.x2-w.x1)*t,w.y1+(w.y2-w.y1)*t];const g=a.a1+a.dir*a.D*t;return[a.cx+a.r*Math.cos(g),a.cy+a.r*Math.sin(g)]}
 function tOf(w,p){const a=arcOf(w);if(!a){const dx=w.x2-w.x1,dy=w.y2-w.y1,L=dx*dx+dy*dy||1;return Math.max(0,Math.min(1,((p.x-w.x1)*dx+(p.y-w.y1)*dy)/L))}
 let u=((Math.atan2(p.y-a.cy,p.x-a.cx)-a.a1)*a.dir)%(2*Math.PI);if(u<0)u+=2*Math.PI;if(u>a.D)u=u>(a.D+2*Math.PI)/2?0:a.D;return u/a.D}
-function subW(w,t0,t1){const a=arcOf(w),p0=ptAt(w,t0),p1=ptAt(w,t1);return{id:nid('w'),x1:p0[0],y1:p0[1],x2:p1[0],y2:p1[1],t:w.t,bulge:a?Math.sign(w.bulge)*a.r*(1-Math.cos(a.D*(t1-t0)/2)):0}}
+function subW(w,t0,t1){const a=arcOf(w),p0=ptAt(w,t0),p1=ptAt(w,t1);return{type:w.type,fin:w.fin,tex:w.tex,lock:w.lock,e1:t0<=1e-9?(w.e1??w.t/2):0,e2:t1>=1-1e-9?(w.e2??w.t/2):0,id:nid('w'),x1:p0[0],y1:p0[1],x2:p1[0],y2:p1[1],t:w.t,bulge:a?Math.sign(w.bulge)*a.r*(1-Math.cos(a.D*(t1-t0)/2)):0}}
 function arcBetween(x1,y1,x2,y2,cx,cy,sag,t){const c=Math.hypot(x2-x1,y2-y1)||1,n=[(y2-y1)/c,-(x2-x1)/c],d=n[0]*((x1+x2)/2-cx)+n[1]*((y1+y2)/2-cy);return{id:nid('w'),x1,y1,x2,y2,t,bulge:sag*(d>=0?1:-1)}}
 // turn room outlines into separate wall pieces (shared edges become one wall)
-function convertWalls(){const rs=S.rooms.filter(r=>!r.nowall);if(!rs.length)return 0;const fb=flatBox(),H={},V={},out=[],k3=v=>Math.round(v*100)/100,c45=1-Math.cos(Math.PI/4);
-const addH=(y,a,b)=>{if(b-a>.05)(H[k3(y)]=H[k3(y)]||[]).push([a,b])},addV=(x,a,b)=>{if(b-a>.05)(V[k3(x)]=V[k3(x)]||[]).push([a,b])};
-for(const r of rs){if(r.shape==='ellipse'){if(Math.abs(r.w-r.h)>.01)continue;const R=r.w/2,cx=r.x+R,cy=r.y+R,P=[[cx,cy-R],[cx+R,cy],[cx,cy+R],[cx-R,cy],[cx,cy-R]];for(let i=0;i<4;i++)out.push(arcBetween(P[i][0],P[i][1],P[i+1][0],P[i+1][1],cx,cy,R*c45,.375));r.nowall=true;continue}
-const q=radOf(r);addH(r.y,r.x+q,r.x+r.w-q);addH(r.y+r.h,r.x+q,r.x+r.w-q);addV(r.x,r.y+q,r.y+r.h-q);addV(r.x+r.w,r.y+q,r.y+r.h-q);
-if(q){const C=[[r.x+q,r.y,r.x,r.y+q,r.x+q,r.y+q],[r.x+r.w-q,r.y,r.x+r.w,r.y+q,r.x+r.w-q,r.y+q],[r.x+r.w,r.y+r.h-q,r.x+r.w-q,r.y+r.h,r.x+r.w-q,r.y+r.h-q],[r.x,r.y+r.h-q,r.x+q,r.y+r.h,r.x+q,r.y+r.h-q]];for(const c of C)out.push(arcBetween(c[0],c[1],c[2],c[3],c[4],c[5],q*c45,.375))}
+function convertWalls(){const rs=S.rooms.filter(r=>!r.nowall);if(!rs.length)return 0;const H={},V={},out=[],k3=v=>Math.round(v*1e6)/1e6,c45=1-Math.cos(Math.PI/4),tOut=WT[S.wtype||'brick9'].t;
+const add=(map,line,a,b,t)=>{if(b-a>.01)(map[k3(line)]=map[k3(line)]||[]).push([a,b,t])};
+for(const r of rs){const tO=r.wt||tOut;
+if(r.shape==='ellipse'){if(Math.abs(r.w-r.h)>.01)continue;const t=r.wt||.375,R=r.w/2+t/2,cx=r.x+r.w/2,cy=r.y+r.h/2,P=[[cx,cy-R],[cx+R,cy],[cx,cy+R],[cx-R,cy],[cx,cy-R]];for(let i=0;i<4;i++){const w=arcBetween(P[i][0],P[i][1],P[i+1][0],P[i+1][1],cx,cy,R*c45,t);w.type=t>=.7?(S.wtype||'brick9'):'brick45';out.push(w)}r.nowall=true;continue}
+const q=radOf(r);
+for(const sd of['n','s','w','e']){const hz=sd==='n'||sd==='s',edge=sd==='n'?r.y:sd==='s'?r.y+r.h:sd==='w'?r.x:r.x+r.w,sg=sd==='n'||sd==='w'?-1:1,a0=(hz?r.x:r.y)+q,a1=(hz?r.x+r.w:r.y+r.h)-q,map=hz?H:V;
+const cov=[];for(const R of S.rooms){if(R===r)continue;const fe=sd==='n'?R.y+R.h:sd==='s'?R.y:sd==='w'?R.x+R.w:R.x,g=(fe-edge)*sg;if(g<-.01||g>1.25)continue;const b0=Math.max(a0,hz?R.x:R.y),b1=Math.min(a1,hz?R.x+R.w:R.y+R.h);if(b1-b0>.05)cov.push([b0,b1,Math.max(g,.01)])}
+cov.sort((x,y)=>x[0]-y[0]);
+// how far this wall must run past a room corner: to the neighbour's face if the corner side is shared, else the full outer wall
+const perp=(atStart)=>{const cs=hz?(atStart?'w':'e'):(atStart?'n':'s'),cedge=cs==='n'?r.y:cs==='s'?r.y+r.h:cs==='w'?r.x:r.x+r.w,csg=cs==='n'||cs==='w'?-1:1,pos=hz?(sd==='n'?r.y:r.y+r.h):(sd==='w'?r.x:r.x+r.w);
+for(const R of S.rooms){if(R===r)continue;const fe=cs==='n'?R.y+R.h:cs==='s'?R.y:cs==='w'?R.x+R.w:R.x,g=(fe-cedge)*csg;if(g<-.01||g>1.25)continue;const lo=hz?R.y:R.x,hi=hz?R.y+R.h:R.x+R.w;if(pos>lo-.01&&pos<hi+.01)return Math.max(g,0)}return tO};
+const segs2=[];let cur=a0;for(const[b0,b1,g]of cov){if(b0>cur+.01)segs2.push([cur,b0,null]);segs2.push([Math.max(b0,cur),b1,g]);cur=Math.max(cur,b1)}if(cur<a1-.01)segs2.push([cur,a1,null]);
+segs2.forEach(([a,b,g],i)=>{if(g==null){const pg=segs2[i-1]&&segs2[i-1][2],ng=segs2[i+1]&&segs2[i+1][2];if(pg!=null&&ng!=null&&b-a<=1.3){add(map,edge+sg*Math.max(pg,ng)/2,a,b,Math.max(pg,ng));return}
+const ea=Math.abs(a-a0)<1e-6&&!q?perp(true):0,eb=Math.abs(b-a1)<1e-6&&!q?perp(false):0;add(map,edge+sg*tO/2,a-ea,b+eb,tO)}else add(map,edge+sg*g/2,a,b,g)});
+}
+if(q){const t=tO,C=[[r.x+q,r.y-t/2,r.x-t/2,r.y+q,r.x+q,r.y+q],[r.x+r.w-q,r.y-t/2,r.x+r.w+t/2,r.y+q,r.x+r.w-q,r.y+q],[r.x+r.w+t/2,r.y+r.h-q,r.x+r.w-q,r.y+r.h+t/2,r.x+r.w-q,r.y+r.h-q],[r.x-t/2,r.y+r.h-q,r.x+q,r.y+r.h+t/2,r.x+q,r.y+r.h-q]];for(const c of C){const w=arcBetween(c[0],c[1],c[2],c[3],c[4],c[5],(q+t/2)*c45,t);w.type=t>=.7?(S.wtype||'brick9'):'brick45';out.push(w)}}
 r.nowall=true}
-const merge=a=>{a.sort((p,q)=>p[0]-q[0]);const m=[];for(const i of a){const l=m[m.length-1];if(l&&i[0]<=l[1]+.01)l[1]=Math.max(l[1],i[1]);else m.push([...i])}return m};
-const minus=(segs,cut)=>{let r=segs;for(const[c0,c1]of cut){const n=[];for(const[a,b]of r){if(c1<=a||c0>=b){n.push([a,b]);continue}if(c0-a>.05)n.push([a,c0]);if(b-c1>.05)n.push([c1,b])}r=n}return r};
-const ex=S.walls.filter(w=>!arcOf(w));const thick=(onOuter)=>onOuter?WT[S.wtype||'brick9'].t:.375;const typ=t=>t>=.7?(S.wtype||'brick9'):'brick45';
-for(const y in H){const cut=ex.filter(w=>Math.abs(w.y1-y)<.02&&Math.abs(w.y2-y)<.02).map(w=>[Math.min(w.x1,w.x2),Math.max(w.x1,w.x2)]);for(const[a,b]of minus(merge(H[y]),cut))out.push({id:nid('w'),x1:a,y1:+y,x2:b,y2:+y,t:thick(fb&&(Math.abs(y-fb.y)<.02||Math.abs(y-fb.y-fb.h)<.02)),bulge:0});for(const w of out)if(!w.type)w.type=typ(w.t)}
-for(const x in V){const cut=ex.filter(w=>Math.abs(w.x1-x)<.02&&Math.abs(w.x2-x)<.02).map(w=>[Math.min(w.y1,w.y2),Math.max(w.y1,w.y2)]);for(const[a,b]of minus(merge(V[x]),cut))out.push({id:nid('w'),x1:+x,y1:a,x2:+x,y2:b,t:thick(fb&&(Math.abs(x-fb.x)<.02||Math.abs(x-fb.x-fb.w)<.02)),bulge:0});for(const w of out)if(!w.type)w.type=typ(w.t)}
+const merge=a=>{a.sort((p,q)=>p[0]-q[0]);const m=[];for(const i of a){const l=m[m.length-1];if(l&&i[0]<=l[1]+.005){l[1]=Math.max(l[1],i[1]);l[2]=Math.max(l[2],i[2])}else m.push([...i])}return m};
+const minus=(segs,cut)=>{let r=segs;for(const[c0,c1]of cut){const n=[];for(const[a,b,t]of r){if(c1<=a||c0>=b){n.push([a,b,t]);continue}if(c0-a>.01)n.push([a,c0,t]);if(b-c1>.01)n.push([c1,b,t])}r=n}return r};
+const ex=S.walls.filter(w=>!arcOf(w)),typ=t=>t>=.7?(S.wtype||'brick9'):t>=.45&&t<.6?'aac6':'brick45';
+for(const y in H){const cut=ex.filter(w=>Math.abs(w.y1-y)<.01&&Math.abs(w.y2-y)<.01).map(w=>[Math.min(w.x1,w.x2),Math.max(w.x1,w.x2)]);for(const[a,b,t]of minus(merge(H[y]),cut))out.push({id:nid('w'),x1:a,y1:+y,x2:b,y2:+y,t,bulge:0,type:typ(t),e1:0,e2:0})}
+for(const x in V){const cut=ex.filter(w=>Math.abs(w.x1-x)<.01&&Math.abs(w.x2-x)<.01).map(w=>[Math.min(w.y1,w.y2),Math.max(w.y1,w.y2)]);for(const[a,b,t]of minus(merge(V[x]),cut))out.push({id:nid('w'),x1:+x,y1:a,x2:+x,y2:b,t,bulge:0,type:typ(t),e1:0,e2:0})}
 S.walls.push(...out);S.lay.walls=1;return out.length}
 // measured cuts: distances are taken from the left end (or the top end of an upright wall)
 function refOf(w){const hz=Math.abs(w.x2-w.x1)>=Math.abs(w.y2-w.y1),one=hz?w.x1<=w.x2:w.y1<=w.y2;return{one,name:hz?'left end':'top end'}}
-function cutTs(w,start,width){const L=wlen(w),r=refOf(w);let a=Math.max(0,Math.min(L,start)),b=Math.max(0,Math.min(L,start+width));return r.one?[a/L,b/L]:[1-b/L,1-a/L]}
+function endOff(w,end){if(arcOf(w))return 0;const ex=end?w.x2:w.x1,ey=end?w.y2:w.y1,L=Math.hypot(w.x2-w.x1,w.y2-w.y1)||1,ux=(w.x2-w.x1)/L,uy=(w.y2-w.y1)/L;let off=0;
+for(const p of S.walls){if(p===w||arcOf(p))continue;const pl=Math.hypot(p.x2-p.x1,p.y2-p.y1)||1,px=(p.x2-p.x1)/pl,py=(p.y2-p.y1)/pl;if(Math.abs(px*ux+py*uy)>.1)continue;const s2=(ex-p.x1)*px+(ey-p.y1)*py,pe1=p.e1??p.t/2,pe2=p.e2??p.t/2;if(s2<-pe1-.02||s2>pl+pe2+.02)continue;const ix=end?-ux:ux,iy=end?-uy:uy,along=(p.x1-ex)*ix+(p.y1-ey)*iy;if(along<-p.t/2-.02||along>p.t/2+.02)continue;off=Math.max(off,along+p.t/2)}return off}
+function cutTs(w,start,width){const r0=refOf(w);start+=endOff(w,r0.one?0:1);const L=wlen(w),r=r0;let a=Math.max(0,Math.min(L,start)),b=Math.max(0,Math.min(L,start+width));return r.one?[a/L,b/L]:[1-b/L,1-a/L]}
 function cutWall(w,t0,t1){const L=wlen(w),i=S.walls.indexOf(w);if(i<0||(t1-t0)*L<.05)return null;const parts=[];if(t0*L>.05)parts.push(subW(w,0,t0));if((1-t1)*L>.05)parts.push(subW(w,t1,1));S.walls.splice(i,1,...parts);return parts}
 let CUT=null;
-function syncEdges(old,r){if(S.linkEdges===0)return;const sides=[['y',old.y,r.y],['y',old.y+old.h,r.y+r.h],['x',old.x,r.x],['x',old.x+old.w,r.x+r.w]],e=.04;
-for(const[ax,o,n]of sides){if(Math.abs(o-n)<1e-6)continue;const lo=ax==='y'?Math.min(old.x,r.x)-e:Math.min(old.y,r.y)-e,hi=ax==='y'?Math.max(old.x+old.w,r.x+r.w)+e:Math.max(old.y+old.h,r.y+r.h)+e;
-for(const w of S.walls){if(arcOf(w))continue;if(ax==='y'){if(Math.abs(w.y1-o)<e&&Math.abs(w.y2-o)<e&&Math.max(w.x1,w.x2)>lo&&Math.min(w.x1,w.x2)<hi){w.y1=n;w.y2=n;continue}if(Math.abs(w.x1-w.x2)<e)for(const k of[1,2])if(Math.abs(w['y'+k]-o)<e&&w['x'+k]>=lo&&w['x'+k]<=hi)w['y'+k]=n}
-else{if(Math.abs(w.x1-o)<e&&Math.abs(w.x2-o)<e&&Math.max(w.y1,w.y2)>lo&&Math.min(w.y1,w.y2)<hi){w.x1=n;w.x2=n;continue}if(Math.abs(w.y1-w.y2)<e)for(const k of[1,2])if(Math.abs(w['x'+k]-o)<e&&w['y'+k]>=lo&&w['y'+k]<=hi)w['x'+k]=n}}
-for(const R of S.rooms){if(R===r)continue;const ov=ax==='y'?Math.min(R.x+R.w,old.x+old.w)-Math.max(R.x,old.x):Math.min(R.y+R.h,old.y+old.h)-Math.max(R.y,old.y);if(ov<=.05)continue;
-if(ax==='y'){if(Math.abs(R.y-o)<e&&R.y+R.h-n>1){R.h=R.y+R.h-n;R.y=n}else if(Math.abs(R.y+R.h-o)<e&&n-R.y>1)R.h=n-R.y}
-else{if(Math.abs(R.x-o)<e&&R.x+R.w-n>1){R.w=R.x+R.w-n;R.x=n}else if(Math.abs(R.x+R.w-o)<e&&n-R.x>1)R.w=n-R.x}}}}
+function syncEdges(old,r){const sides=[['n',old.y,r.y],['s',old.y+old.h,r.y+r.h],['w',old.x,r.x],['e',old.x+old.w,r.x+r.w]],e=.03;
+for(const[sd,o,n]of sides){const d=n-o;if(Math.abs(d)<1e-6)continue;const hz=sd==='n'||sd==='s',sg=sd==='n'||sd==='w'?-1:1,lo=(hz?Math.min(old.x,r.x):Math.min(old.y,r.y))-1.3,hi=(hz?Math.max(old.x+old.w,r.x+r.w):Math.max(old.y+old.h,r.y+r.h))+1.3;let tSide=0;
+for(const w of S.walls){if(arcOf(w))continue;if(hz){if(Math.abs(w.y1-w.y2)<e&&Math.abs(w.y1-sg*w.t/2-o)<e&&Math.max(w.x1,w.x2)>lo&&Math.min(w.x1,w.x2)<hi){w.y1+=d;w.y2+=d;tSide=Math.max(tSide,w.t)}}
+else if(Math.abs(w.x1-w.x2)<e&&Math.abs(w.x1-sg*w.t/2-o)<e&&Math.max(w.y1,w.y2)>lo&&Math.min(w.y1,w.y2)<hi){w.x1+=d;w.x2+=d;tSide=Math.max(tSide,w.t)}}
+for(const w of S.walls){if(arcOf(w))continue;for(const k of[1,2]){const X=w['x'+k],Y=w['y'+k];if(hz){if(Math.abs(w.x1-w.x2)<e&&(sg<0?Y<=o+e&&Y>=o-tSide-e:Y>=o-e&&Y<=o+tSide+e)&&X>lo&&X<hi&&!(w['y'+(3-k)]*sg>o*sg))w['y'+k]=Y+d}
+else if(Math.abs(w.y1-w.y2)<e&&(sg<0?X<=o+e&&X>=o-tSide-e:X>=o-e&&X<=o+tSide+e)&&Y>lo&&Y<hi&&!(w['x'+(3-k)]*sg>o*sg))w['x'+k]=X+d}}
+if(S.linkEdges===0)continue;
+for(const R of S.rooms){if(R===r)continue;const ov=hz?Math.min(R.x+R.w,old.x+old.w)-Math.max(R.x,old.x):Math.min(R.y+R.h,old.y+old.h)-Math.max(R.y,old.y);if(ov<=.05)continue;const fe=sd==='n'?R.y+R.h:sd==='s'?R.y:sd==='w'?R.x+R.w:R.x,g=(fe-o)*sg;if(g<-.01||g>1.3)continue;
+if(sd==='n')R.h=Math.max(1,R.h+d);else if(sd==='s'){R.y+=d;R.h=Math.max(1,R.h-d)}else if(sd==='w')R.w=Math.max(1,R.w+d);else{R.x+=d;R.w=Math.max(1,R.w-d)}}}}
 function sideRooms(w,t){const m=ptAt(w,t),a=ptAt(w,Math.max(0,t-.01)),b=ptAt(w,Math.min(1,t+.01)),L=Math.hypot(b[0]-a[0],b[1]-a[1])||1,n=[(b[1]-a[1])/L,-(b[0]-a[0])/L],o=w.t/2+.6;
 return{m,r1:roomAt(m[0]+n[0]*o,m[1]+n[1]*o),r2:roomAt(m[0]-n[0]*o,m[1]-n[1]*o)}}
 function cutAdvice(w,a,b){const out=[],ty=wtOf(w),[cv,cl]=CLS[ty.cls],W=(b-a)*wlen(w),{m,r1,r2}=sideRooms(w,(a+b)/2),fb=flatBox(),outer=!r1||!r2;
@@ -608,19 +628,26 @@ if(a[1]>.06||b[1]>.06)continue;const lo=Math.min(a[0],b[0]),hi=Math.max(a[0],b[0
 if(side===1&&lo>=L-.02){const g=lo-L;if(!best||g<best.g)best={w,g,lo,hi}}if(side===0&&hi<=.02){const g=-hi;if(!best||g<best.g)best={w,g,lo,hi}}}return best}
 function joinTo(o,side){const n=neighbour(o,side);if(!n)return null;const{L,u}=lineOf(o),lo=Math.min(0,n.lo),hi=Math.max(L,n.hi),x0=o.x1,y0=o.y1;
 o.x1=x0+u[0]*lo;o.y1=y0+u[1]*lo;o.x2=x0+u[0]*hi;o.y2=y0+u[1]*hi;o.bulge=0;o.t=Math.max(o.t,n.w.t);S.walls.splice(S.walls.indexOf(n.w),1);return Math.max(0,n.g)}
-function extendW(o,side,d){const{u}=lineOf(o);if(side===0){o.x1-=u[0]*d;o.y1-=u[1]*d}else{o.x2+=u[0]*d;o.y2+=u[1]*d}}
+function extendW(o,side,d){const{u}=lineOf(o);if(side===0)o.e1=o.e1??0;else o.e2=o.e2??0;if(side===0){o.x1-=u[0]*d;o.y1-=u[1]*d}else{o.x2+=u[0]*d;o.y2+=u[1]*d}}
 // doors and windows sit in walls: line them up with the nearest wall and take its thickness
 const OPEN=['door','ddoor','window','slide'];
 function segs(){const a=[];for(const w of S.walls)if(!arcOf(w))a.push([w.x1,w.y1,w.x2,w.y2,w.t]);
-for(const r of S.rooms)if(!r.nowall&&r.shape!=='ellipse'){const q=radOf(r),X=r.x,Y=r.y,W=r.w,H=r.h;a.push([X+q,Y,X+W-q,Y,.375],[X+W,Y+q,X+W,Y+H-q,.375],[X+q,Y+H,X+W-q,Y+H,.375],[X,Y+q,X,Y+H-q,.375])}return a}
+for(const r of S.rooms)if(!r.nowall&&r.shape!=='ellipse'){const t=r.wt||.375,q=radOf(r),X=r.x-t/2,Y=r.y-t/2,W=r.w+t,H=r.h+t;a.push([X+q,Y,X+W-q,Y,t],[X+W,Y+q,X+W,Y+H-q,t],[X+q,Y+H,X+W-q,Y+H,t],[X,Y+q,X,Y+H-q,t])}return a}
 function host(o,q){let best=null,bd=Math.max(1.2,18/CAM.z);for(const g of segs()){const dx=g[2]-g[0],dy=g[3]-g[1],L=Math.hypot(dx,dy);if(L<o.w*.8)continue;
 let t=((o.x-g[0])*dx+(o.y-g[1])*dy)/(L*L);const half=o.w/2/L;if(t<-half||t>1+half)continue;t=Math.max(half,Math.min(1-half,t));
 const px=g[0]+dx*t,py=g[1]+dy*t,d=Math.hypot(o.x-px,o.y-py);if(d<bd){bd=d;best={px,py,ang:Math.atan2(dy,dx)*180/Math.PI,t:g[4]}}}
 if(!best){o.host=false;return}const a=((best.ang%360)+360)%360,b=(a+180)%360,cur=q.rot||0,df=v=>Math.abs(((v-cur+540)%360)-180);
 o.x=best.px;o.y=best.py;o.rot=Math.round(df(a)<=df(b)?a:b);o.h=Math.max(.3,best.t+.04);o.host=true}
 // snap a wall end onto the nearest wall end or room corner
-function endSnap(x,y,skip){const tol=12/CAM.z;let best=null,bd=tol;const tryP=(a,b)=>{const d=Math.hypot(a-x,b-y);if(d<bd){bd=d;best={x:a,y:b}}};
-for(const w of S.walls){if(w===skip)continue;tryP(w.x1,w.y1);tryP(w.x2,w.y2)}for(const r of S.rooms){tryP(r.x,r.y);tryP(r.x+r.w,r.y);tryP(r.x,r.y+r.h);tryP(r.x+r.w,r.y+r.h)}return best||{x,y}}
+let SNAPPT=null;
+function endSnap(x,y,skip){const z=CAM.z,tolP=12/z,tolL=9/z;let best=null,bd=1e9;const P=(a,b,kind,tol)=>{const d=Math.hypot(a-x,b-y),eff=d-(kind==='End'||kind.includes('corner')?3/z:0);if(d<tol&&eff<bd){bd=eff;best={x:a,y:b,kind}}};
+for(const w of S.walls){if(w===skip)continue;P(w.x1,w.y1,'End',tolP);P(w.x2,w.y2,'End',tolP);const m=wmid(w);P(m[0],m[1],'Middle',tolP*.8)}
+for(const l of S.lines||[]){if(l===skip)continue;P(l.x1,l.y1,'End',tolP);P(l.x2,l.y2,'End',tolP)}
+for(const r of S.rooms){if(r===skip)continue;const t=r.nowall?0:(r.wt||.375);for(const[a,b]of[[r.x,r.y],[r.x+r.w,r.y],[r.x,r.y+r.h],[r.x+r.w,r.y+r.h]])P(a,b,'Inside corner',tolP);if(t)for(const[a,b]of[[r.x-t,r.y-t],[r.x+r.w+t,r.y-t],[r.x-t,r.y+r.h+t],[r.x+r.w+t,r.y+r.h+t]])P(a,b,'Outside corner',tolP)}
+const foot=(x1,y1,x2,y2,kind)=>{const dx=x2-x1,dy=y2-y1,L2=dx*dx+dy*dy;if(L2<1e-6)return;const t=Math.max(0,Math.min(1,((x-x1)*dx+(y-y1)*dy)/L2));P(x1+dx*t,y1+dy*t,kind,tolL)};
+for(const w of S.walls){if(w===skip||arcOf(w))continue;const L=Math.hypot(w.x2-w.x1,w.y2-w.y1)||1,nx=-(w.y2-w.y1)/L*w.t/2,ny=(w.x2-w.x1)/L*w.t/2;foot(w.x1,w.y1,w.x2,w.y2,'Wall centre');foot(w.x1+nx,w.y1+ny,w.x2+nx,w.y2+ny,'Wall face');foot(w.x1-nx,w.y1-ny,w.x2-nx,w.y2-ny,'Wall face')}
+for(const r of S.rooms){if(r===skip)continue;foot(r.x,r.y,r.x+r.w,r.y,'Room edge');foot(r.x,r.y+r.h,r.x+r.w,r.y+r.h,'Room edge');foot(r.x,r.y,r.x,r.y+r.h,'Room edge');foot(r.x+r.w,r.y,r.x+r.w,r.y+r.h,'Room edge')}
+SNAPPT=best;return best||{x,y}}
 function dnorm(o){const L=Math.hypot(o.x2-o.x1,o.y2-o.y1)||1;return[(o.y2-o.y1)/L,-(o.x2-o.x1)/L]}
 function contentBox(){let a=1e9,b=1e9,c=-1e9,d=-1e9;const add=(x,y)=>{a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y)};
 for(const r of S.rooms){add(r.x,r.y);add(r.x+r.w,r.y+r.h)}for(const w of S.walls){add(w.x1,w.y1);add(w.x2,w.y2);const m=wmid(w);add(m[0],m[1])}
@@ -697,9 +724,9 @@ DIRS.forEach((d,i)=>{const c=i*45+S.north,p=[[cx,cy],rp(c-22.5,4),rp(c,5),rp(c+2
 h+=`<rect x="${fb.x+fb.w/3}" y="${fb.y+fb.h/3}" width="${fb.w/3}" height="${fb.h/3}" fill="${TINT.C}" fill-opacity="${X.hl&&X.hl.includes('C')?.4:.1}" stroke="${TINT.C}" stroke-width="${1/k}" stroke-dasharray="${3/k} ${3/k}"/>`;
 DIRS.forEach((d,i)=>{const a=(i*45+S.north)*Math.PI/180,s=.84/Math.max(Math.abs(Math.sin(a)),Math.abs(Math.cos(a)));const[x,y]=rp(i*45+S.north,s);h+=`<text x="${x}" y="${y+fz(5)}" text-anchor="middle" font-size="${fz(15)}" font-weight="700" font-family="${P.font}" fill="${TINT[d]}" stroke="${P.halo}" stroke-width="${3/k}" paint-order="stroke">${d}</text>`});
 h+=`<text x="${cx}" y="${fb.y+fb.h/3+fz(14)}" text-anchor="middle" font-size="${fz(11)}" font-family="${P.font}" fill="${P.soft}">Brahmasthan</text></g>`}
-const auto=S.rooms.filter(r=>!r.nowall);if(L.rooms&&auto.length){h+=`<g fill="none" stroke="${P.wall}" pointer-events="none">`;for(const r of auto)h+=roomShape(r,`stroke-width="${r.wt||.375}"`);h+='</g>';
-if(fb&&auto.length>1&&auto.length===S.rooms.length)h+=`<rect x="${fb.x-.19}" y="${fb.y-.19}" width="${fb.w+.38}" height="${fb.h+.38}" fill="none" stroke="${P.wall}" stroke-width=".2" pointer-events="none"/>`}
-if(L.walls)for(const w of S.walls){const d=wpath(w),cap=arcOf(w)?'butt':'square',ty=wtOf(w);h+=`<path d="${d}" fill="none" stroke="${P.wall}" stroke-width="${w.t+Math.min(.08,2.4/k)}" stroke-linecap="${cap}" pointer-events="none"/><path ${X.exp?'':`data-k="wall:${w.id}"`} d="${d}" fill="none" stroke="${S.lay.hatch===0?P.wall:`url(#h-${ty.h})`}" stroke-width="${w.t}" stroke-linecap="${cap}"/>`+(X.exp?'':`<path data-k="wall:${w.id}" d="${d}" fill="none" stroke="transparent" stroke-width="${Math.max(w.t,16/k)}"/>`)}
+const auto=S.rooms.filter(r=>!r.nowall);if(L.rooms&&auto.length){h+=`<g fill="none" stroke="${P.wall}" pointer-events="none">`;for(const r of auto)h+=roomShapeX(r,(r.wt||.375)/2,`stroke-width="${r.wt||.375}"`);h+='</g>';
+}
+if(L.walls)for(const w of S.walls){const d=wpath(w),cap='butt',ty=wtOf(w);h+=`<path d="${d}" fill="none" stroke="${P.wall}" stroke-width="${w.t+Math.min(.08,2.4/k)}" stroke-linecap="${cap}" pointer-events="none"/><path ${X.exp?'':`data-k="wall:${w.id}"`} d="${d}" fill="none" stroke="${S.lay.hatch===0?P.wall:`url(#h-${ty.h})`}" stroke-width="${w.t}" stroke-linecap="${cap}"/>`+(X.exp?'':`<path data-k="wall:${w.id}" d="${d}" fill="none" stroke="transparent" stroke-width="${Math.max(w.t,16/k)}"/>`)}
 let lab='';
 if(L.furn)for(const f of S.furn){const F=FT[f.k];if(!F)continue;const e=X.exp?null:evalFurn(f);
 h+=`<g ${X.exp?'':`data-k="furn:${f.id}"`} ${L.shadows&&!['door','ddoor','window','slide','rug','light'].includes(F.d)?'filter="url(#fsh)"':''} transform="translate(${f.x} ${f.y}) rotate(${f.rot||0})${f.flip?' scale(-1 1)':''}">${shape(F.d,f.w,f.h,furnFill(f),k,P)}`;
@@ -728,7 +755,7 @@ h+=`<g data-k="mark:${it.id}" transform="translate(${it.x} ${it.y})" style="curs
 return h}
 
 // selection, handles and live measuring
-function overlay(k){if(!SEL&&!M&&!(act&&act.k==='erase'))return'';const o0=()=>obj(SEL);let gd='';if(act&&act.G){const vb=vbox();if(act.G.x!=null)gd+=`<line x1="${act.G.x}" y1="${vb.y}" x2="${act.G.x}" y2="${vb.y+vb.h}" stroke="#e91e63" stroke-width="${1.2/k}" stroke-dasharray="${6/k} ${4/k}" pointer-events="none"/>`;if(act.G.y!=null)gd+=`<line x1="${vb.x}" y1="${act.G.y}" x2="${vb.x+vb.w}" y2="${act.G.y}" stroke="#e91e63" stroke-width="${1.2/k}" stroke-dasharray="${6/k} ${4/k}" pointer-events="none"/>`}const fz=px=>px/k,H=(id,x,y,shp)=>shp==='c'?`<circle data-k="h:${id}" cx="${x}" cy="${y}" r="${fz(8)}" fill="var(--kum)" stroke="#fff" stroke-width="${2/k}"/>`:`<rect data-k="h:${id}" x="${x-fz(7)}" y="${y-fz(7)}" width="${fz(14)}" height="${fz(14)}" fill="var(--kum)" stroke="#fff" stroke-width="${2/k}"/>`;
+function overlay(k){if(!SEL&&!M&&!(act&&act.k==='erase')&&!SNAPPT)return'';const o0=()=>obj(SEL);let gd='';if(act&&act.G){const vb=vbox();if(act.G.x!=null)gd+=`<line x1="${act.G.x}" y1="${vb.y}" x2="${act.G.x}" y2="${vb.y+vb.h}" stroke="#e91e63" stroke-width="${1.2/k}" stroke-dasharray="${6/k} ${4/k}" pointer-events="none"/>`;if(act.G.y!=null)gd+=`<line x1="${vb.x}" y1="${act.G.y}" x2="${vb.x+vb.w}" y2="${act.G.y}" stroke="#e91e63" stroke-width="${1.2/k}" stroke-dasharray="${6/k} ${4/k}" pointer-events="none"/>`}const fz=px=>px/k,H=(id,x,y,shp)=>shp==='c'?`<circle data-k="h:${id}" cx="${x}" cy="${y}" r="${fz(8)}" fill="var(--kum)" stroke="#fff" stroke-width="${2/k}"/>`:`<rect data-k="h:${id}" x="${x-fz(7)}" y="${y-fz(7)}" width="${fz(14)}" height="${fz(14)}" fill="var(--kum)" stroke="#fff" stroke-width="${2/k}"/>`;
 let h='';const o=SEL&&obj(SEL),dash=`fill="none" stroke="var(--kum)" stroke-width="${2/k}" stroke-dasharray="${6/k} ${4/k}" pointer-events="none"`;
 if(o&&SEL.t==='room'){h+=`<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" ${dash}/>`;if(!o.lock)[['nw',0,0],['n',.5,0],['ne',1,0],['e',1,.5],['se',1,1],['s',.5,1],['sw',0,1],['w',0,.5]].forEach(([n,a,b])=>h+=H(n,o.x+a*o.w,o.y+b*o.h))}
 if(o&&(SEL.t==='wall'||SEL.t==='dim'||SEL.t==='line')){const wm=wmid(o);if(SEL.t==='wall')h+=`<path d="${wpath(o)}" fill="none" stroke="var(--kum)" stroke-width="${2/k}" pointer-events="none"/>`+(o.lock?'':`<rect data-k="h:bg" x="${wm[0]-fz(7)}" y="${wm[1]-fz(7)}" width="${fz(14)}" height="${fz(14)}" transform="rotate(45 ${wm[0]} ${wm[1]})" fill="#fff" stroke="var(--kum)" stroke-width="${2.5/k}"/>`)+`<text x="${wm[0]}" y="${wm[1]-fz(14)}" text-anchor="middle" font-size="${fz(12)}" font-weight="700" fill="var(--kum)" stroke="var(--paper)" stroke-width="${3/k}" paint-order="stroke" pointer-events="none">${fmtL(wlen(o))}</text>`;if(!o.lock)h+=H('p1',o.x1,o.y1,'c')+H('p2',o.x2,o.y2,'c')}
@@ -736,9 +763,9 @@ if(o&&SEL.t==='furn'){const W=o.w,Hh=o.h;h+=`<g transform="translate(${o.x} ${o.
 if(!o.lock)h+=`<line x1="0" y1="${-Hh/2}" x2="0" y2="${-Hh/2-fz(28)}" stroke="var(--kum)" stroke-width="${1.5/k}" pointer-events="none"/>`+H('rot',0,-Hh/2-fz(28),'c')+H('sz',W/2,Hh/2);h+='</g>'}
 if(o&&SEL.t==='text'){const w=o.t.length*o.s*.55;h+=`<rect x="${o.x-fz(3)}" y="${o.y-o.s}" width="${w+fz(6)}" height="${o.s*1.3}" ${dash}/>`}
 if(o&&SEL.t==='photo'){h+=`<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" ${dash}/>`;if(!o.lock)h+=H('ph',o.x+o.w,o.y+o.h)}
-if(act&&act.k==='erase'&&Math.abs(act.t1-act.t0)>.001){const w=act.w,a=Math.min(act.t0,act.t1),b=Math.max(act.t0,act.t1),sw=subW(w,a,b);uid--;h+=`<path d="${wpath(sw)}" fill="none" stroke="#e53935" stroke-width="${Math.max(w.t,6/k)}" stroke-opacity=".75" pointer-events="none"/><text x="${wmid(sw)[0]}" y="${wmid(sw)[1]-fz(14)}" text-anchor="middle" font-size="${fz(13)}" font-weight="700" fill="#e53935" stroke="var(--paper)" stroke-width="${3/k}" paint-order="stroke" pointer-events="none">Remove ${fmtL(wlen(sw))}, starting ${fmtL(refOf(w).one?a*wlen(w):(1-b)*wlen(w))} from the ${refOf(w).name}</text>`}
+if(act&&act.k==='erase'&&Math.abs(act.t1-act.t0)>.001){const w=act.w,a=Math.min(act.t0,act.t1),b=Math.max(act.t0,act.t1),sw=subW(w,a,b);uid--;h+=`<path d="${wpath(sw)}" fill="none" stroke="#e53935" stroke-width="${Math.max(w.t,6/k)}" stroke-opacity=".75" pointer-events="none"/><text x="${wmid(sw)[0]}" y="${wmid(sw)[1]-fz(14)}" text-anchor="middle" font-size="${fz(13)}" font-weight="700" fill="#e53935" stroke="var(--paper)" stroke-width="${3/k}" paint-order="stroke" pointer-events="none">Remove ${fmtL(wlen(sw))}, starting ${fmtL(Math.max(0,(refOf(w).one?a*wlen(w):(1-b)*wlen(w))-endOff(w,refOf(w).one?0:1)))} from the inside corner (${refOf(w).name})</text>`}
 if(CUT&&CUT.show&&SEL&&SEL.t==='wall'&&SEL.id===CUT.id&&o0()){const w=o0(),[a,b]=cutTs(w,CUT.s,CUT.w);if(b>a){const sw=subW(w,a,b);uid--;h+=`<path d="${wpath(sw)}" fill="none" stroke="#e53935" stroke-width="${Math.max(w.t,6/k)}" stroke-opacity=".8" pointer-events="none"/>`}}
-h+=gd;
+h+=gd;if(SNAPPT&&act&&(act.k==='create'||act.k==='handle')){const q=SNAPPT,r0=fz(6);h+=`<g pointer-events="none"><rect x="${q.x-r0}" y="${q.y-r0}" width="${2*r0}" height="${2*r0}" fill="none" stroke="#00a152" stroke-width="${2/k}"/><text x="${q.x+fz(9)}" y="${q.y-fz(9)}" font-size="${fz(11)}" font-weight="700" fill="#00a152" stroke="#fff" stroke-width="${3/k}" paint-order="stroke">${q.kind}</text></g>`}
 if(M){const L2=Math.hypot(M.x2-M.x1,M.y2-M.y1);h+=`<g pointer-events="none"><line x1="${M.x1}" y1="${M.y1}" x2="${M.x2}" y2="${M.y2}" stroke="var(--kum)" stroke-width="${2/k}" stroke-dasharray="${6/k} ${4/k}"/><circle cx="${M.x1}" cy="${M.y1}" r="${fz(4)}" fill="var(--kum)"/><circle cx="${M.x2}" cy="${M.y2}" r="${fz(4)}" fill="var(--kum)"/><text x="${(M.x1+M.x2)/2}" y="${(M.y1+M.y2)/2-fz(10)}" text-anchor="middle" font-size="${fz(14)}" font-weight="700" fill="var(--kum)" stroke="var(--paper)" stroke-width="${4/k}" paint-order="stroke">${fmtL(L2)}</text></g>`}
 return h}
 
@@ -774,7 +801,7 @@ clearTimeout(rT);rT=setTimeout(()=>{report();qty();boq();save()},act?400:30)}
 // ---------- pointer ----------
 const ptrs=new Map();let SPACE=false;
 function toW(e){const r=svg.getBoundingClientRect();return{x:CAM.x+(e.clientX-r.left-r.width/2)/CAM.z,y:CAM.y+(e.clientY-r.top-r.height/2)/CAM.z}}
-function angSnap(x0,y0,x,y,free){if(free)return{x:snap(x),y:snap(y)};const dx=x-x0,dy=y-y0,L=Math.hypot(dx,dy),a=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*(Math.PI/4),Ls=snap(L);return{x:x0+Math.cos(a)*Ls,y:y0+Math.sin(a)*Ls}}
+function angSnap(x0,y0,x,y,free){if(free)return{x:snap(x),y:snap(y)};const dx=x-x0,dy=y-y0,L=Math.hypot(dx,dy),a=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*(Math.PI/4),Ls=S.snap?snap(L):L;return{x:x0+Math.cos(a)*Ls,y:y0+Math.sin(a)*Ls}}
 svg.addEventListener('pointerdown',e=>{try{svg.setPointerCapture(e.pointerId)}catch(_){}ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
 if(ptrs.size===2){if(act&&act.before&&act.changed){S=JSON.parse(act.before)}if(act&&act.k==='create'){S=JSON.parse(act.before);SEL=null}const[a,b]=[...ptrs.values()];act={k:'pinch',d0:Math.hypot(a.x-b.x,a.y-b.y)||1,z0:CAM.z,c0:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},cam0:{...CAM}};return}
 if(ptrs.size>2)return;
@@ -790,7 +817,7 @@ if(t==='wall'){const w=S.walls.find(o=>o.id===id);if(!w)return;const t0=tOf(w,p)
 if(t==='room'){const r=S.rooms.find(o=>o.id===id);if(r&&!r.nowall){push();const n=convertWalls();SEL=null;update();toast(n?'Room edges are now separate walls. Drag along a wall to cut a part out, or tap a wall to delete it.':'Nothing to change here.');return}
 toast('This room\u2019s walls are separate pieces: drag along a wall to cut it. To delete the room\u2019s floor, tap Delete in Properties.');return}
 if(t==='h'||t==='photo')return;push();SEL={t,id};delSel();return}
-const sp0={x:snap(p.x),y:snap(p.y)},sp=(TOOL==='wall'||TOOL==='arc'||TOOL==='dim'||TOOL==='line')?endSnap(sp0.x,sp0.y):sp0;
+const sp0={x:snap(p.x),y:snap(p.y)},os0=endSnap(p.x,p.y),sp=SNAPPT?{x:os0.x,y:os0.y}:sp0;
 if(TOOL==='room'){const r={id:nid('r'),type:'living',label:'Room',x:sp.x,y:sp.y,w:0,h:0};S.rooms.push(r);act={k:'create',t:'room',o:r,p0:sp,before};SEL={t:'room',id:r.id}}
 else if(TOOL==='wall'||TOOL==='arc'){const w={id:nid('w'),x1:sp.x,y1:sp.y,x2:sp.x,y2:sp.y,t:S.wt,type:S.wtype||'brick9',bulge:0};S.walls.push(w);act={k:'create',t:'wall',arc:TOOL==='arc',o:w,before};SEL={t:'wall',id:w.id}}
 else if(TOOL==='line'){const l={id:nid('l'),x1:sp.x,y1:sp.y,x2:sp.x,y2:sp.y,kind:S.lkind||'elec'};S.lines.push(l);act={k:'create',t:'line',o:l,before};SEL={t:'line',id:l.id}}
@@ -806,25 +833,25 @@ CAM.z=z;CAM.x=wx-(c.x-r.left-r.width/2)/z;CAM.y=wy-(c.y-r.top-r.height/2)/z;rend
 if(act.k==='pan'){const dx=e.clientX-act.sx,dy=e.clientY-act.sy;if(Math.abs(dx)+Math.abs(dy)>3)act.moved=true;CAM.x=act.cam0.x-dx/CAM.z;CAM.y=act.cam0.y-dy/CAM.z;render();return}
 act.changed=true;const o=act.o,dx=p.x-(act.p0?act.p0.x:0),dy=p.y-(act.p0?act.p0.y:0),q=act.orig;
 if(act.k==='move'){if(SEL.t==='wall'||SEL.t==='dim'||SEL.t==='line'){const sx=snap(dx),sy=snap(dy);o.x1=q.x1+sx;o.y1=q.y1+sy;o.x2=q.x2+sx;o.y2=q.y2+sy}else{o.x=snap(q.x+dx);o.y=snap(q.y+dy);if(SEL.t==='furn'&&OPEN.includes(FT[o.k]?.d)&&!e.altKey)host(o,q);else if((SEL.t==='furn'||SEL.t==='room')&&!e.altKey)guides(o);else act.G=null}}
-else if(act.k==='create'){const sp={x:snap(p.x),y:snap(p.y)};if(act.t==='room'){o.x=Math.min(act.p0.x,sp.x);o.y=Math.min(act.p0.y,sp.y);o.w=Math.abs(sp.x-act.p0.x);o.h=Math.abs(sp.y-act.p0.y)}else{let r=angSnap(o.x1,o.y1,p.x,p.y,e.altKey);r=endSnap(r.x,r.y,o);const r2=endSnap(p.x,p.y,o);if(r2.x!==p.x||r2.y!==p.y)r=r2;o.x2=r.x;o.y2=r.y;if(act.arc)o.bulge=Math.round(Math.hypot(o.x2-o.x1,o.y2-o.y1)*.25*20)/20}}
+else if(act.k==='create'){const os=endSnap(p.x,p.y,act.o),sp=SNAPPT?{x:os.x,y:os.y}:{x:snap(p.x),y:snap(p.y)};if(act.t==='room'){o.x=Math.min(act.p0.x,sp.x);o.y=Math.min(act.p0.y,sp.y);o.w=Math.abs(sp.x-act.p0.x);o.h=Math.abs(sp.y-act.p0.y)}else{let r=SNAPPT?{x:os.x,y:os.y}:angSnap(o.x1,o.y1,p.x,p.y,e.altKey);o.x2=r.x;o.y2=r.y;if(act.arc)o.bulge=Math.round(Math.hypot(o.x2-o.x1,o.y2-o.y1)*.25*20)/20}}
 else if(act.k==='erase'){act.t1=tOf(act.w,p);render();return}
 else if(act.k==='measure'){const r=angSnap(M.x1,M.y1,p.x,p.y,true);M.x2=r.x;M.y2=r.y}
 else if(act.k==='handle'){const h=act.h;
 if(SEL.t==='room'){let L=q.x,T=q.y,R=q.x+q.w,B=q.y+q.h;const sx=snap(p.x),sy=snap(p.y);if(h.includes('w'))L=Math.min(sx,R-1);if(h.includes('e'))R=Math.max(sx,L+1);if(h.includes('n'))T=Math.min(sy,B-1);if(h.includes('s'))B=Math.max(sy,T+1);{const before={x:o.x,y:o.y,w:o.w,h:o.h};o.x=L;o.y=T;o.w=R-L;o.h=B-T;syncEdges(before,o)}}
 else if(h==='bg'){const c=Math.hypot(o.x2-o.x1,o.y2-o.y1)||1,n=[(o.y2-o.y1)/c,-(o.x2-o.x1)/c],v=(p.x-(o.x1+o.x2)/2)*n[0]+(p.y-(o.y1+o.y2)/2)*n[1],cl=Math.max(-c*1.5,Math.min(c*1.5,v));o.bulge=Math.abs(cl)<.15?0:Math.round(cl*20)/20}
-else if(h==='p1'||h==='p2'){const other=h==='p1'?[o.x2,o.y2]:[o.x1,o.y1];let r=angSnap(other[0],other[1],p.x,p.y,e.altKey);const r2=endSnap(p.x,p.y,o);if(r2.x!==p.x||r2.y!==p.y)r=r2;if(h==='p1'){o.x1=r.x;o.y1=r.y}else{o.x2=r.x;o.y2=r.y}}
+else if(h==='p1'||h==='p2'){const other=h==='p1'?[o.x2,o.y2]:[o.x1,o.y1];const r2=endSnap(p.x,p.y,o);let r=SNAPPT?r2:angSnap(other[0],other[1],p.x,p.y,e.altKey);if(h==='p1'){o.x1=r.x;o.y1=r.y}else{o.x2=r.x;o.y2=r.y}}
 else if(h==='sz'){const a=-(o.rot||0)*Math.PI/180,lx=(p.x-o.x)*Math.cos(a)-(p.y-o.y)*Math.sin(a),ly=(p.x-o.x)*Math.sin(a)+(p.y-o.y)*Math.cos(a);o.w=Math.max(.2,snap(2*Math.abs(lx))||.2);o.h=Math.max(.2,snap(2*Math.abs(ly))||.2)}
 else if(h==='rot'){let a=Math.atan2(p.x-o.x,-(p.y-o.y))*180/Math.PI;a=e.shiftKey?Math.round(a):Math.round(a/15)*15;o.rot=((a%360)+360)%360}
 else if(h==='ph'){const ar=q.h/q.w,w=Math.max(2,p.x-q.x);o.w=w;o.h=w*ar}}
 update({panel:false})});
-function endPtr(e){if(act&&act.G){act.G=null}ptrs.delete(e.pointerId);if(act&&act.k==='pinch'){if(ptrs.size<2)act=null;return}if(!act)return;const a=act;act=null;
+function endPtr(e){SNAPPT=null;if(act&&act.G){act.G=null}ptrs.delete(e.pointerId);if(act&&act.k==='pinch'){if(ptrs.size<2)act=null;return}if(!act)return;const a=act;act=null;
 if(a.k==='pan'){if(a.click&&!a.moved&&(SEL||M)){SEL=null;M=null;update()}return}
 if(a.k==='create'){const o=a.o;let bad=false;if(a.t==='room'){bad=o.w<1||o.h<1;if(!bad)o.label='Room '+S.rooms.length}else bad=wlen(o)<.5;
 if(bad){const arr=S[ARR[a.t]];const i=arr.indexOf(o);if(i>=0)arr.splice(i,1);SEL=null}else{UND.push(a.before);RED.length=0;tab('props');if(a.t==='room')toast('Room drawn. Set its type and name in Properties.');if(a.arc)toast('Curved wall drawn. Drag the white diamond to change the curve, or type the bow depth.')}update();return}
 if(a.k==='measure'){update();return}
 if(a.k==='erase'){const w=a.w,L=wlen(w),t0=Math.min(a.t0,a.t1),t1=Math.max(a.t0,a.t1),i=S.walls.indexOf(w);if(i<0){update();return}
-if((t1-t0)*L<.3){const r=refOf(w),d=r.one?t0*L:(1-t0)*L,wd=Math.min(3,L);SEL={t:'wall',id:w.id};CUT={id:w.id,s:Math.max(0,Math.min(L-wd,snap(d-wd/2))),w:wd,show:true};tab('props');update();const f=$('pr-cs');if(f){f.focus();f.select()}toast('Type where the opening starts and how wide it is, then tap Remove this part.');return}
-if(wtOf(w).cls==='structural'){const r=refOf(w);SEL={t:'wall',id:w.id};CUT={id:w.id,s:r.one?t0*L:(1-t1)*L,w:(t1-t0)*L,show:true,arm:false};tab('props');update();toast('This is a structural wall, so nothing was cut. Read the advice in Properties first.');return}
+if((t1-t0)*L<.3){const r=refOf(w),d=(r.one?t0*L:(1-t0)*L)-endOff(w,r.one?0:1),wd=Math.min(3,L);SEL={t:'wall',id:w.id};CUT={id:w.id,s:Math.max(0,Math.min(L-wd,snap(d-wd/2))),w:wd,show:true};tab('props');update();const f=$('pr-cs');if(f){f.focus();f.select()}toast('Type where the opening starts and how wide it is, then tap Remove this part.');return}
+if(wtOf(w).cls==='structural'){const r=refOf(w);SEL={t:'wall',id:w.id};CUT={id:w.id,s:Math.max(0,(r.one?t0*L:(1-t1)*L)-endOff(w,r.one?0:1)),w:(t1-t0)*L,show:true,arm:false};tab('props');update();toast('This is a structural wall, so nothing was cut. Read the advice in Properties first.');return}
 const adv=cutAdvice(w,t0,t1),pr=cutWall(w,t0,t1),warn=adv.find(x=>x.v==='bad')||adv.find(x=>x.h.startsWith('Lintel'));toast(fmtL((t1-t0)*L)+' of wall removed. '+(warn?warn.h+'. ':'')+'Undo puts it back.');if(pr&&pr[0])SEL={t:'wall',id:pr[0].id}
 if(SEL&&SEL.t==='wall'&&!obj(SEL))SEL=null;UND.push(a.before);RED.length=0;update();return}
 if(a.changed&&a.before!==snapState()){UND.push(a.before);RED.length=0}update()}
@@ -904,7 +931,7 @@ ${(()=>{const z=sizes(o),m=MODE(),d=z[m];return`<h2>Size</h2><div class="f"><lab
 <tr><td>Inside (clear)</td><td>${fmtL(z.i.w)} \u00d7 ${fmtL(z.i.h)}</td><td class="n"><b>${fmtA(areaWH(o,z.i.w,z.i.h))}</b> carpet</td></tr>
 <tr><td>Wall centre</td><td>${fmtL(z.c.w)} \u00d7 ${fmtL(z.c.h)}</td><td class="n">${fmtA(areaWH(o,z.c.w,z.c.h))}</td></tr>
 <tr><td>Outside</td><td>${fmtL(z.o.w)} \u00d7 ${fmtL(z.o.h)}</td><td class="n">${fmtA(areaWH(o,z.o.w,z.o.h))} built-up</td></tr></tbody></table></div>
-<p class="hint">Walls: top ${fmtL(z.t.n)}, right ${fmtL(z.t.e)}, bottom ${fmtL(z.t.s)}, left ${fmtL(z.t.w)}. Type the clear inside size you know and the outside is worked out from the wall thickness. Neighbouring rooms and shared walls move with this room.</p>
+<p class="hint">Walls: top ${fmtL(z.t.n)}, right ${fmtL(z.t.e)}, bottom ${fmtL(z.t.s)}, left ${fmtL(z.t.w)}. The room is its exact clear inside size; walls sit outside it, so making walls editable or changing their thickness never changes the inside.</p>
 <div class="g2">${inp('pr-x','Left edge (wall centre) at',lenIn(o.x))}${inp('pr-y','Top edge (wall centre) at',lenIn(o.y))}</div>`})()}
 <h2>Floor finish</h2><div class="f"><label>Material<select id="pr-fl">${Object.entries(MF).map(([k,v])=>`<option value="${k}"${k===floorDef(o)?' selected':''}>${v.l}</option>`).join('')}</select></label></div>
 <div class="g2"><label>Floor colour<input type="color" id="pr-fcol" value="${o.fcol||(MF[floorDef(o)]||MF.vit).c||t.c}"></label>${inp('pr-ftile','Tile or plank size',lenIn(o.ftile||(MF[floorDef(o)]||MF.vit).s))}</div>
@@ -916,11 +943,14 @@ ${verdictBox(e,t.t)}${common}`;box.innerHTML=h;
 if($('pr-conv'))$('pr-conv').onclick=()=>{push();const n=convertWalls();update();toast(n+' wall pieces made. Tap one to edit it.')};
 $('pr-shape').onchange=ev=>{push();o.shape=ev.target.value;if(o.shape==='round'&&!o.rad)o.rad=Math.min(2,o.w/4,o.h/4);if(o.nowall&&o.shape!=='rect')toast('Walls were already made from the old shape; draw or bend walls to match.');update()};
 bindLen('pr-rad',v=>o.rad=Math.max(0,v));if($('pr-circ'))$('pr-circ').onclick=()=>{push();const d=Math.max(o.w,o.h);o.w=d;o.h=d;update()};
-bindTxt('pr-name',v=>o.label=v);const rs2=(id,key)=>bindLen(id,v=>{const z=sizes(o),add=MODE()==='i'?(key==='w'?z.dx:z.dy):MODE()==='o'?-(key==='w'?z.dx:z.dy):0,before={x:o.x,y:o.y,w:o.w,h:o.h};o[key]=Math.max(1,v+add);syncEdges(before,o)});rs2('pr-w','w');rs2('pr-h','h');
+bindTxt('pr-name',v=>o.label=v);const rs2=(id,key)=>bindLen(id,v=>{const z=sizes(o),dd=key==='w'?z.dx:z.dy,add=MODE()==='i'?0:MODE()==='o'?-2*dd:-dd,before={x:o.x,y:o.y,w:o.w,h:o.h};o[key]=Math.max(1,v+add);syncEdges(before,o)});rs2('pr-w','w');rs2('pr-h','h');
 $('pr-mode').onchange=ev=>{push();S.dimMode=ev.target.value;update()};
-$('pr-rwtb').onclick=()=>{const v=parseL($('pr-rwt').value);if(isNaN(v)||v<=0){toast('Type a thickness like 4.5in or 9in');return}push();const keepI=MODE()==='i'?sizes(o).i:null;o.wt=v;
-for(const w of S.walls){if(arcOf(w))continue;for(const sd of['n','s','w','e']){const hz=sd==='n'||sd==='s',line=sd==='n'?o.y:sd==='s'?o.y+o.h:sd==='w'?o.x:o.x+o.w;if(hz?(Math.abs(w.y1-line)<.04&&Math.abs(w.y2-line)<.04&&Math.max(w.x1,w.x2)>o.x&&Math.min(w.x1,w.x2)<o.x+o.w):(Math.abs(w.x1-line)<.04&&Math.abs(w.x2-line)<.04&&Math.max(w.y1,w.y2)>o.y&&Math.min(w.y1,w.y2)<o.y+o.h))w.t=v}}
-if(keepI){const z=sizes(o),before={x:o.x,y:o.y,w:o.w,h:o.h};o.w=keepI.w+z.dx;o.h=keepI.h+z.dy;syncEdges(before,o)}update();toast('Walls round this room set to '+fmtL(v)+(keepI?'; inside size kept':''))};bindLen('pr-x',v=>o.x=v);bindLen('pr-y',v=>o.y=v);
+$('pr-rwtb').onclick=()=>{const v=parseL($('pr-rwt').value);if(isNaN(v)||v<=0){toast('Type a thickness like 4.5in or 9in');return}push();o.wt=v;
+for(const sd of['n','s','w','e']){const hz=sd==='n'||sd==='s',edge=sd==='n'?o.y:sd==='s'?o.y+o.h:sd==='w'?o.x:o.x+o.w,sg=sd==='n'||sd==='w'?-1:1,a0=hz?o.x:o.y,a1=hz?o.x+o.w:o.y+o.h;
+for(const w of S.walls){if(arcOf(w))continue;const on=hz?Math.abs(w.y1-w.y2)<.02&&Math.abs(w.y1-sg*w.t/2-edge)<.03&&Math.max(w.x1,w.x2)>a0+.05&&Math.min(w.x1,w.x2)<a1-.05:Math.abs(w.x1-w.x2)<.02&&Math.abs(w.x1-sg*w.t/2-edge)<.03&&Math.max(w.y1,w.y2)>a0+.05&&Math.min(w.y1,w.y2)<a1-.05;if(!on)continue;
+const far=edge+sg*w.t;for(const R of S.rooms){if(R===o)continue;const fe=sd==='n'?R.y+R.h:sd==='s'?R.y:sd==='w'?R.x+R.w:R.x;if(Math.abs(fe-far)<.03){const dd=(edge+sg*v)-far;if(sd==='n')R.h-=-dd;else if(sd==='s'){R.y+=dd;R.h-=dd}else if(sd==='w')R.w-=-dd;else{R.x+=dd;R.w-=dd}}}
+const c=edge+sg*v/2;w.t=v;if(hz){w.y1=w.y2=c}else{w.x1=w.x2=c}}}
+update();toast('Walls round this room set to '+fmtL(v)+'. The inside size stays exactly the same.')};bindLen('pr-x',v=>o.x=v);bindLen('pr-y',v=>o.y=v);
 $('pr-fl').onchange=ev=>{push();o.floor=ev.target.value;delete o.fcol;delete o.ftile;update()};
 {const fc=$('pr-fcol');fc.onfocus=()=>push();fc.oninput=()=>{o.fcol=fc.value;update({panel:false})}}
 bindLen('pr-ftile',v=>o.ftile=Math.max(.25,v));
@@ -953,9 +983,9 @@ h=`<h2>Wall</h2><div class="f"><label>Wall type<select id="pr-wt">${Object.entri
 <div class="row"><button type="button" id="pr-wtex">${o.tex?'Change':'Upload'} wall finish texture (3D)</button>${o.tex?'<button type="button" id="pr-wtexr">Remove</button>':''}</div>
 <p class="hint">Apply copies this wall\u2019s type, thickness and finish. Type any thickness, like 5\u2033, 4.5in, 125mm or 0.4.</p>
 <h2>Remove part of this wall</h2>${(()=>{if(!CUT||CUT.id!==o.id){const L=wlen(o),wd=Math.min(3,L);CUT={id:o.id,s:snap(Math.max(0,(L-wd)/2)),w:wd,show:false}}return''})()}
-<div class="g2">${inp('pr-cs','Start, from the '+refOf(o).name,lenIn(CUT.s))}${inp('pr-cw','Width to remove',lenIn(CUT.w))}</div>
+<div class="g2">${inp('pr-cs','Start, from the inside corner at the '+refOf(o).name,lenIn(CUT.s))}${inp('pr-cw','Width to remove',lenIn(CUT.w))}</div>
 <div class="row"><button type="button" class="pri" id="pr-cut">${CUT.arm?'Tap again: engineer has approved':'Remove this part'}</button><button type="button" id="pr-show">${CUT.show?'Hide':'Show'} on plan</button></div>
-${CUT.show||CUT.arm?`<h2>Before you cut</h2>`+adviceBox(cutAdvice(o,...cutTs(o,CUT.s,CUT.w))):''}<p class="hint">The red part on the plan is what goes. Typical openings: door 3\u2032, main door 3\u20326\u2033, passage 4\u2032, sliding door 6\u2032. The rest of the wall stays.</p>
+${CUT.show||CUT.arm?`<h2>Before you cut</h2>`+adviceBox(cutAdvice(o,...cutTs(o,CUT.s,CUT.w))):''}<p class="hint">Inside length of this wall, face to face: <b>${fmtL(Math.max(0,wlen(o)-endOff(o,0)-endOff(o,1)))}</b>. The red part on the plan is what goes. Typical openings: door 3\u2032, main door 3\u20326\u2033, passage 4\u2032, sliding door 6\u2032. The rest of the wall stays.</p>
 <h2>Add to this wall</h2>${arcOf(o)?`<p class="hint">Curved walls can\u2019t be extended. Tap Straight first, or draw another curved wall across the gap.</p>`:(()=>{const r=refOf(o),sA=r.one?0:1,names=[r.name,r.name==='left end'?'right end':'bottom end'];return[sA,1-sA].map((sd,i)=>{const n=neighbour(o,sd);return`<div class="g2">${inp('pr-ex'+i,'Extend at the '+names[i]+' by','')}<label>&nbsp;<button type="button" data-ext="${sd}" data-ei="${i}">Extend</button></label></div>`+(n&&n.g>.02?`<button type="button" data-join="${sd}">Close the ${fmtL(n.g)} gap at the ${names[i]}</button>`:'')}).join('')})()}
 <p class="hint">Close a gap joins this wall with the next wall on the same line into one wall. Extend adds an exact length, so you can fill only part of a gap. You can also draw a new wall across any gap: its ends snap on.</p>
 <h2>Curve</h2><div class="g2">${inp('pr-bg','Bow depth (0 = straight)',lenIn(Math.abs(o.bulge||0)))}<label>&nbsp;<button type="button" id="pr-flipc">Bend other way</button></label></div>
@@ -1020,13 +1050,14 @@ $('lz-zones').onchange=e=>{S.lay.zones=e.target.checked?1:0;update()};
 $('marks').onclick=e=>{const k=e.target.dataset?.mk;if(k)addMark(k)};
 
 // ---------- settings and file panes ----------
-function setPane(){$('st-units').value=S.units;$('st-mode').value=MODE();$('st-snap').value=String(SNAPS.reduce((a,b)=>Math.abs(b-S.snap)<Math.abs(a-S.snap)?b:a)).replace('0.08333333333333333','0.0833333');
+function setPane(){$('st-units').value=S.units;$('st-link').checked=S.linkEdges!==0;$('st-mode').value=MODE();$('st-snap').value=String(SNAPS.reduce((bi,v,i)=>Math.abs(v-S.snap)<Math.abs(SNAPS[bi]-S.snap)?i:bi,0));
 for(const[id,key]of[['st-ceil','ceil'],['st-tile','tile'],['st-wt','wt']])if(document.activeElement!==$(id))$(id).value=lenIn(S[key]);
 if(document.activeElement!==$('st-waste'))$('st-waste').value=S.waste;$('st-wtype').value=S.wtype||'brick9';$('st-paint').value=S.paint||'#f1ece4';
 $('layers').innerHTML=LAYERS.map(([k,l])=>`<label class="chk"><input type="checkbox" data-ly="${k}" ${S.lay[k]?'checked':''}> ${l}</label>`).join('');
 ['name','flat','by','addr'].forEach(k=>{const el=$('pj-'+k);if(document.activeElement!==el)el.value=S[k]||''});$('nophoto').hidden=!S.photo}
+$('st-link').onchange=e=>{S.linkEdges=e.target.checked?1:0;save()};
 $('st-mode').onchange=e=>{push();S.dimMode=e.target.value;update()};
-$('st-units').onchange=e=>{push();S.units=e.target.value;update()};$('st-snap').onchange=e=>{push();S.snap=+e.target.value;update()};
+$('st-units').onchange=e=>{push();S.units=e.target.value;update()};$('st-snap').onchange=e=>{push();S.snap=SNAPS[+e.target.value]||0;update()};
 [['st-ceil','ceil'],['st-tile','tile'],['st-wt','wt']].forEach(([id,key])=>$(id).onchange=()=>{const v=parseL($(id).value);if(isNaN(v)||v<=0){setPane();return}push();S[key]=v;update()});
 $('st-wtype').innerHTML=Object.entries(WT).map(([k,v])=>`<option value="${k}">${v.l}</option>`).join('');$('st-wtype').onchange=e=>{push();S.wtype=e.target.value;S.wt=WT[S.wtype].t;update()};
 $('st-paint').onfocus=()=>push();$('st-paint').oninput=e=>{S.paint=e.target.value;update({panel:false})};
@@ -1141,8 +1172,8 @@ $('photo').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return
 IMG=c.toDataURL('image/jpeg',.82);URL.revokeObjectURL(im.src);try{localStorage.setItem('vastu-plan-img',IMG)}catch(err){toast('The photo is too big to keep in this browser; it stays until you reload.')}
 push();const fb=contentBox(),w=Math.max(30,fb.w);S.photo={x:fb.x,y:fb.y,w,h:w*im.height/im.width,op:.6,lock:false};S.lay.photo=1;SEL={t:'photo',id:'photo'};tab('props');fit();update();toast('Photo added. Size and line it up, then lock it.')};im.src=URL.createObjectURL(f)};
 $('nophoto').onclick=()=>{SEL={t:'photo',id:'photo'};delSel()};
-$('newp').onclick=()=>{push();S=BLANK();SEL=null;fit();update();toast('Blank plan. Pick the Room tool and drag to draw. Undo brings the old plan back.')};
-$('sample').onclick=()=>{push();S=SAMPLE();convertWalls();SEL=null;fit();update()};
+$('newp').onclick=()=>{push();S=norm(BLANK());delete S.migrated;SEL=null;fit();update();toast('Blank plan. Pick the Room tool and drag to draw. Undo brings the old plan back.')};
+$('sample').onclick=()=>{push();S=norm(SAMPLE());delete S.migrated;convertWalls();SEL=null;fit();update()};
 
 // ---------- smart guides: line edges and centres up with other objects ----------
 function guides(o){const tol=7/CAM.z,isR=SEL.t==='room',b=isR?{x:o.x,y:o.y,w:o.w,h:o.h}:aabb(o),xs=[],ys=[];
@@ -1250,9 +1281,10 @@ function furnMat(f){const T=V3.T,mu=f.mat&&MU[f.mat],c=f.col||(mu?mu.c:FT[f.k].c
 return new T.MeshStandardMaterial({color:c,roughness:mu?mu.r:.75,metalness:mu&&mu.m||0,transparent:!!(mu&&mu.o),opacity:mu&&mu.o||1})}
 function box(w,h,d,mat,x,y,z){const T=V3.T,m=new T.Mesh(new T.BoxGeometry(Math.max(w,.01),Math.max(h,.01),Math.max(d,.01)),mat);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;return m}
 // all wall runs as straight pieces: drawn walls (curves split) plus automatic room outlines
-function wallRuns(){const out=[];for(const w of S.walls){const a=arcOf(w);if(!a){out.push({x1:w.x1,y1:w.y1,x2:w.x2,y2:w.y2,t:w.t,w,open:true});continue}const n=Math.max(6,Math.ceil(a.D*a.r/1.2));for(let i=0;i<n;i++){const p0=ptAt(w,i/n),p1=ptAt(w,(i+1)/n);out.push({x1:p0[0],y1:p0[1],x2:p1[0],y2:p1[1],t:w.t,w,open:false})}}
-for(const r of S.rooms){if(r.nowall)continue;if(r.shape==='ellipse'){const n=28;for(let i=0;i<n;i++){const a0=i/n*2*Math.PI,a1=(i+1)/n*2*Math.PI,cx=r.x+r.w/2,cy=r.y+r.h/2;out.push({x1:cx+Math.cos(a0)*r.w/2,y1:cy+Math.sin(a0)*r.h/2,x2:cx+Math.cos(a1)*r.w/2,y2:cy+Math.sin(a1)*r.h/2,t:.375,w:null,open:false})}continue}
-const q=radOf(r);for(const g of[[r.x+q,r.y,r.x+r.w-q,r.y],[r.x+r.w,r.y+q,r.x+r.w,r.y+r.h-q],[r.x+q,r.y+r.h,r.x+r.w-q,r.y+r.h],[r.x,r.y+q,r.x,r.y+r.h-q]])out.push({x1:g[0],y1:g[1],x2:g[2],y2:g[3],t:r.wt||.375,w:null,open:true})}return out}
+function wallRuns(){const out=[];for(const w of S.walls){const a=arcOf(w);if(!a){const q=wext(w);out.push({x1:q[0],y1:q[1],x2:q[2],y2:q[3],t:w.t,w,open:true,done:true});continue}const n=Math.max(6,Math.ceil(a.D*a.r/1.2));for(let i=0;i<n;i++){const p0=ptAt(w,i/n),p1=ptAt(w,(i+1)/n);out.push({x1:p0[0],y1:p0[1],x2:p1[0],y2:p1[1],t:w.t,w,open:false})}}
+for(const r0 of S.rooms){if(r0.nowall)continue;const tt=r0.wt||.375,r={...r0,x:r0.x-tt/2,y:r0.y-tt/2,w:r0.w+tt,h:r0.h+tt};if(r.shape==='ellipse'){const n=28;for(let i=0;i<n;i++){const a0=i/n*2*Math.PI,a1=(i+1)/n*2*Math.PI,cx=r.x+r.w/2,cy=r.y+r.h/2;out.push({x1:cx+Math.cos(a0)*r.w/2,y1:cy+Math.sin(a0)*r.h/2,x2:cx+Math.cos(a1)*r.w/2,y2:cy+Math.sin(a1)*r.h/2,t:tt,w:null,open:false})}continue}
+const q=radOf(r);for(const g of[[r.x+q,r.y,r.x+r.w-q,r.y],[r.x+r.w,r.y+q,r.x+r.w,r.y+r.h-q],[r.x+q,r.y+r.h,r.x+r.w-q,r.y+r.h],[r.x,r.y+q,r.x,r.y+r.h-q]])out.push({x1:g[0],y1:g[1],x2:g[2],y2:g[3],t:tt,w:null,open:true})}
+for(const g of out){if(!g.open||g.done)continue;const L=Math.hypot(g.x2-g.x1,g.y2-g.y1)||1,ux=(g.x2-g.x1)/L,uy=(g.y2-g.y1)/L;g.x1-=ux*g.t/2;g.y1-=uy*g.t/2;g.x2+=ux*g.t/2;g.y2+=uy*g.t/2}return out}
 const OPEN3={door:[0,7],ddoor:[0,7],slide:[0,7],window:[3,7]};
 function build3D(){const T=V3.T;if(V3.root){V3.sc.remove(V3.root);V3.root.traverse(o=>{if(o.geometry)o.geometry.dispose()})}
 const top=new T.Group();V3.root=top;V3.sc.add(top);V3.labels=[];V3.ceils=[];link();const fbC=contentBox(),cur=S.fi,only=$('v3one').checked;let base=0;
@@ -1359,9 +1391,9 @@ function dxfText(){const o=[],P=(...a)=>{for(const v of a)o.push(String(v))},f4=
 TX=(x,y,h,t,ly)=>P(0,'TEXT',8,ly,10,f4(x),20,f4(-y),30,0,40,f4(h),1,String(t).replace(/[\r\n]+/g,' ').replace(/[^\x20-\x7e]/g,c=>({'\u2032':"'",'\u2033':'"','\u00d7':'x','\u00bd':'.5','\u00b7':'-','\u2014':'-'}[c]||''))),PL=(pts,ly,close=true)=>{for(let i=0;i<pts.length-(close?0:1);i++){const a=pts[i],b=pts[(i+1)%pts.length];LN(a[0],a[1],b[0],b[1],ly)}};
 const lays=[['WALLS',7],['ROOMS',8],['FURNITURE',5],['DOORS',3],['DIMENSIONS',1],['TEXT',7],['SERVICES',30],['FLOOR-BELOW',9]];
 P(0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1009',9,'$INSUNITS',70,2,0,'ENDSEC',0,'SECTION',2,'TABLES',0,'TABLE',2,'LAYER',70,lays.length);for(const[n,c]of lays)P(0,'LAYER',2,n,70,0,62,c,6,'CONTINUOUS');P(0,'ENDTAB',0,'ENDSEC',0,'SECTION',2,'ENTITIES');
-for(const w of S.walls){const N=arcOf(w)?24:1,side=sg=>{const pts=[];for(let i=0;i<=N;i++){const t=i/N,p=ptAt(w,t),a=ptAt(w,Math.max(0,t-.01)),b=ptAt(w,Math.min(1,t+.01)),L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;pts.push([p[0]+sg*(b[1]-a[1])/L*w.t/2,p[1]-sg*(b[0]-a[0])/L*w.t/2])}return pts};
+for(const w0 of S.walls){const w=arcOf(w0)?w0:(()=>{const q=wext(w0);return{...w0,x1:q[0],y1:q[1],x2:q[2],y2:q[3]}})(),N=arcOf(w)?24:1,side=sg=>{const pts=[];for(let i=0;i<=N;i++){const t=i/N,p=ptAt(w,t),a=ptAt(w,Math.max(0,t-.01)),b=ptAt(w,Math.min(1,t+.01)),L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;pts.push([p[0]+sg*(b[1]-a[1])/L*w.t/2,p[1]-sg*(b[0]-a[0])/L*w.t/2])}return pts};
 const A=side(1),B=side(-1);PL(A,'WALLS',false);PL(B,'WALLS',false);LN(A[0][0],A[0][1],B[0][0],B[0][1],'WALLS');LN(A[N][0],A[N][1],B[N][0],B[N][1],'WALLS')}
-for(const r of S.rooms){if(r.shape==='ellipse'){const pts=[];for(let i=0;i<48;i++){const a=i/48*2*Math.PI;pts.push([r.x+r.w/2+Math.cos(a)*r.w/2,r.y+r.h/2+Math.sin(a)*r.h/2])}PL(pts,'ROOMS');if(!r.nowall)PL(pts,'WALLS')}else{const pts=[[r.x,r.y],[r.x+r.w,r.y],[r.x+r.w,r.y+r.h],[r.x,r.y+r.h]];PL(pts,'ROOMS');if(!r.nowall)PL(pts,'WALLS')}
+for(const r of S.rooms){if(r.shape==='ellipse'){const pts=[];for(let i=0;i<48;i++){const a=i/48*2*Math.PI;pts.push([r.x+r.w/2+Math.cos(a)*r.w/2,r.y+r.h/2+Math.sin(a)*r.h/2])}PL(pts,'ROOMS');if(!r.nowall)PL(pts,'WALLS')}else{const pts=[[r.x,r.y],[r.x+r.w,r.y],[r.x+r.w,r.y+r.h],[r.x,r.y+r.h]],t=r.wt||.375;PL(pts,'ROOMS');if(!r.nowall){PL(pts,'WALLS');PL([[r.x-t,r.y-t],[r.x+r.w+t,r.y-t],[r.x+r.w+t,r.y+r.h+t],[r.x-t,r.y+r.h+t]],'WALLS')}}
 const z=sizes(r).i;TX(r.x+.6,r.y+1.4,.7,r.label,'TEXT');TX(r.x+.6,r.y+2.4,.45,`${fmtL(z.w)} x ${fmtL(z.h)}  ${Math.round(carpetA(r))} sq ft`,'TEXT')}
 for(const f of S.furn){const F=FT[f.k];if(!F)continue;const a=(f.rot||0)*Math.PI/180,c=Math.cos(a),s2=Math.sin(a),pt=(lx,ly)=>[f.x+lx*c-ly*s2,f.y+lx*s2+ly*c],ly=OPEN.includes(F.d)?'DOORS':'FURNITURE';
 PL([pt(-f.w/2,-f.h/2),pt(f.w/2,-f.h/2),pt(f.w/2,f.h/2),pt(-f.w/2,f.h/2)],ly);if(F.d==='door'){const sx=f.flip?-1:1,h0=pt(-sx*f.w/2,0),h1=pt(-sx*f.w/2,-f.w);LN(h0[0],h0[1],h1[0],h1[1],'DOORS');let prev=h1;for(let i=1;i<=12;i++){const t=i/12*Math.PI/2,p=pt(-sx*f.w/2+sx*Math.sin(t)*f.w,-Math.cos(t)*f.w);LN(prev[0],prev[1],p[0],p[1],'DOORS');prev=p}}
@@ -1380,11 +1412,14 @@ finally{for(const[c,p2]of hidden)p2&&p2.add(c)}}
 $('v3stl').onclick=()=>exp3D('stl');$('v3glb').onclick=()=>exp3D('glb');
 
 // ---------- start ----------
-function norm(o){const b=SAMPLE();const n={...b,...o,lay:{...b.lay,...(o.lay||{})}};for(const k of['rooms','walls','furn','dims','texts','marks','lines'])n[k]=Array.isArray(o[k])?o[k]:[];n.v=3;n.tex=o.tex&&typeof o.tex==='object'?o.tex:{};if(!Array.isArray(n.levels)||!n.levels.length){n.levels=[{id:'L1',name:'Ground floor',fh:(n.ceil||10)+.5}];n.fi=0}if(n.fi==null||!n.levels[n.fi])n.fi=0;const L=n.levels[n.fi];for(const k of LK)L[k]=n[k];return n}
+function toInner(rooms,walls){for(const r of rooms){const tt=sd=>{const hz=sd==='n'||sd==='s',line=sd==='n'?r.y:sd==='s'?r.y+r.h:sd==='w'?r.x:r.x+r.w,a0=hz?r.x:r.y,a1=hz?r.x+r.w:r.y+r.h;let t=0;
+for(const w of walls){if(arcOf(w))continue;if(hz?(Math.abs(w.y1-line)<.04&&Math.abs(w.y2-line)<.04&&Math.max(w.x1,w.x2)>a0+.05&&Math.min(w.x1,w.x2)<a1-.05):(Math.abs(w.x1-line)<.04&&Math.abs(w.x2-line)<.04&&Math.max(w.y1,w.y2)>a0+.05&&Math.min(w.y1,w.y2)<a1-.05))t=Math.max(t,w.t)}
+if(!r.nowall)t=Math.max(t,r.wt||.375);return t};const n=tt('n'),s2=tt('s'),w=tt('w'),e=tt('e');r.x+=w/2;r.y+=n/2;r.w=Math.max(1,r.w-(w+e)/2);r.h=Math.max(1,r.h-(n+s2)/2)}}
+function norm(o){const b=SAMPLE();const n={...b,...o,lay:{...b.lay,...(o.lay||{})}};for(const k of['rooms','walls','furn','dims','texts','marks','lines'])n[k]=Array.isArray(o[k])?o[k]:[];n.v=3;n.tex=o.tex&&typeof o.tex==='object'?o.tex:{};if(!Array.isArray(n.levels)||!n.levels.length){n.levels=[{id:'L1',name:'Ground floor',fh:(n.ceil||10)+.5}];n.fi=0}if(n.fi==null||!n.levels[n.fi])n.fi=0;const L=n.levels[n.fi];for(const k of LK)L[k]=n[k];if(!o.inner){for(const Lv of n.levels)toInner(Lv.rooms||[],Lv.walls||[]);n.inner=true;n.snap=Math.min(n.snap||1/12,1/12);if(o.rooms&&o.rooms.length&&o!==b)n.migrated=true}return n}
 function start(d){let s=d&&d.rooms&&d.v===3?d:null;try{IMG=localStorage.getItem('vastu-plan-img')}catch(e){}
 if(!s){try{s=JSON.parse(localStorage.getItem(KEY))}catch(e){}}
 if(!s){try{const o=JSON.parse(localStorage.getItem('vastu-plan-v2'));if(o&&o.rooms)s=migrate(o)}catch(e){}}
-S=norm(s&&s.rooms?s:SAMPLE());if(!(s&&s.rooms))convertWalls();if(S.photo&&!IMG)S.photo=null;
+S=norm(s&&s.rooms?s:SAMPLE());if(!(s&&s.rooms))delete S.migrated;if(S.migrated){delete S.migrated;setTimeout(()=>toast('Rooms now keep their exact inside size and walls sit outside them. Snapping is set to 1 inch.'),900)}if(!(s&&s.rooms))convertWalls();if(S.photo&&!IMG)S.photo=null;
 uid=1+Math.max(0,...['rooms','walls','furn','dims','texts','marks'].flatMap(k=>S[k].map(o=>parseInt(String(o.id).slice(1))||0)));
 setTool('select');library();requestAnimationFrame(()=>{fit();update()})}
 window.claude?.hot?.snapshot?.(()=>S);

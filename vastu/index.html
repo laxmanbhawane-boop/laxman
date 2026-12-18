@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vastu flat planner</title>
-<meta name="claude:search" content="An interactive Vastu Shastra flat planner. Sketch your home roughly by dragging rooms on a grid, no measurements needed, set which way north is, and see the eight Vastu directions and the Brahmasthan centre over your plan. Drop in items such as the wall clock, Devghar (pooja place), cash locker, bed and main door to see whether each sits in a good direction, with advice. Works like a simple floor-plan sketcher with a Vastu compass overlay.">
+<meta name="claude:search" content="An interactive Vastu Shastra flat planner. Sketch your home roughly by dragging rooms on a grid, no measurements needed, set which way north is, and see the eight Vastu directions and the Brahmasthan centre over your plan. You can also add a photo of a floor plan and trace over it. Drop in items such as the wall clock, Devghar (pooja place), cash locker, bed and main door to see whether each sits in a good direction, with advice. Works like a simple floor-plan sketcher with a Vastu compass overlay.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Yatra+One&family=Mukta:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -31,7 +31,9 @@ main .wrap{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:24px;align
 svg#plan{display:block;width:100%;height:auto;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:8px}
 button,select,input{font:inherit;font-size:16px;color:inherit}
 button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
-button:hover{border-color:var(--kum)}
+button:hover,.btn:hover{border-color:var(--kum)}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+#photo:focus-visible+label,.btn:focus-within{outline:3px solid var(--mari)}
 button.pri{background:var(--kum);color:#fff;border-color:var(--kum)}
 button.on{background:var(--mari);color:#2a1a00;border-color:var(--mari)}
 button:disabled{opacity:.45;cursor:default}
@@ -73,7 +75,7 @@ footer{color:var(--soft);font-size:14px}
 <h1>Vastu flat planner</h1>
 <p>No measurements needed. Sketch your flat roughly, tell it where north is, and every room and item gets its Vastu direction and advice.</p>
 <ol>
-<li><b>Draw:</b> drag rooms to roughly where they are in your flat; pull the small corner square to resize. Add or remove rooms on the right.</li>
+<li><b>Draw:</b> optionally add a photo of your floor plan to trace over, then drag rooms to roughly where they are in your flat; pull the small corner square to resize. Add or remove rooms on the right.</li>
 <li><b>Set north:</b> pick which side of your drawing faces north, or type your phone compass reading.</li>
 <li><b>Place things:</b> add the clock, Devghar, locker, bed and others, and drag them to where you want them. Green is good, amber is acceptable, red is best avoided.</li>
 </ol>
@@ -87,6 +89,8 @@ footer{color:var(--soft);font-size:14px}
 <label class="chk"><input id="ovl" type="checkbox" checked> Show Vastu zones</label>
 <button id="reset" type="button">Start blank</button>
 <button id="sample" type="button">Load my flat sketch</button>
+<label class="btn" for="photo">Add plan photo</label><input id="photo" type="file" accept="image/*" hidden>
+<button id="nophoto" type="button" hidden>Remove photo</button>
 </div>
 <svg id="plan" viewBox="0 0 640 460" aria-label="Flat sketch with Vastu zones"></svg>
 <p class="hint" id="planhint">Starting sketch of your 2BHK (west-facing main door, living room first). Room positions other than the living room are a guess: drag them to match your flat. Your changes are saved in this browser.</p>
@@ -215,7 +219,7 @@ items:[
 {id:'i7',k:'shoes',x:2.4,y:13.4}]});
 const BLANK=()=>({north:0,overlay:true,sel:null,rooms:[{id:'r1',type:'living',label:'Living room',x:8,y:6,w:12,h:9}],items:[]});
 
-let S;const hist=[];
+let S,IMG=null;const hist=[];try{IMG=localStorage.getItem('vastu-plan-img')}catch(e){}
 const save=()=>{try{localStorage.setItem('vastu-plan-v2',JSON.stringify(S))}catch(e){}};
 const push=()=>{hist.push(JSON.stringify(S));if(hist.length>80)hist.shift();$('undo').disabled=false};
 
@@ -241,9 +245,10 @@ function draw(p=true){
 const b=bbox();let h='';
 h+=`<defs><pattern id="gp" width="${U}" height="${U}" patternUnits="userSpaceOnUse"><path d="M${U} 0H0V${U}" fill="none" stroke="var(--grid)" stroke-width="1"/></pattern><clipPath id="fc"><rect x="${b.x*U}" y="${b.y*U}" width="${b.w*U}" height="${b.h*U}"/></clipPath></defs>`;
 h+=`<rect width="640" height="460" fill="url(#gp)"/>`;
+if(IMG)h+=`<image href="${IMG}" x="0" y="0" width="640" height="460" preserveAspectRatio="xMidYMid meet" opacity=".7" pointer-events="none"/>`;
 h+=`<rect x="${b.x*U-3}" y="${b.y*U-3}" width="${b.w*U+6}" height="${b.h*U+6}" fill="none" stroke="var(--ink)" stroke-width="3" rx="3"/>`;
 for(const r of S.rooms){const t=RT[r.type],e=evalRoom(r),sel=S.sel===r.id;
-h+=`<g data-r="${r.id}" style="cursor:move"><rect x="${r.x*U}" y="${r.y*U}" width="${r.w*U}" height="${r.h*U}" fill="${t.c}" fill-opacity=".55" stroke="${sel?'var(--kum)':'var(--ink)'}" stroke-width="${sel?3:1.2}"/>`;
+h+=`<g data-r="${r.id}" style="cursor:move"><rect x="${r.x*U}" y="${r.y*U}" width="${r.w*U}" height="${r.h*U}" fill="${t.c}" fill-opacity="${IMG?.3:.55}" stroke="${sel?'var(--kum)':'var(--ink)'}" stroke-width="${sel?3:1.2}"/>`;
 const fs=Math.max(10,Math.min(14,r.w*U/9));
 h+=`<text x="${(r.x+r.w/2)*U}" y="${(r.y+r.h/2)*U}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="var(--ink)" pointer-events="none">${esc(r.label)}</text>`;
 if(r.h>=3)h+=`<text x="${(r.x+r.w/2)*U}" y="${(r.y+r.h/2)*U+fs+2}" text-anchor="middle" font-size="${fs-1}" fill="var(--${e.v})" font-weight="700" pointer-events="none">${e.d} \u00b7 ${VT[e.v]}</text>`;
@@ -319,6 +324,10 @@ addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='z'&&!/INPUT|S
 $('copy').onclick=async()=>{const t=['Vastu check (north is '+S.north+'\u00b0 on the sketch)',...S._rows.map(r=>`- ${r.n}: ${r.w} \u2014 ${VT[r.v]}. ${r.a}`)].join('\n');
 try{await navigator.clipboard.writeText(t);$('copied').textContent='Copied.'}catch(err){$('copied').textContent='Copy was blocked by the browser.'}};
 addEventListener('claude:export',e=>e.detail.setRows('#rep',(S._rows||[]).map(r=>({'Room or item':r.n,'Where it is now':r.w,'Verdict':VT[r.v],'Advice':r.a}))));
+const showPh=()=>{$('nophoto').hidden=!IMG};
+$('photo').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image();im.onload=()=>{const k=Math.min(1,1200/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);IMG=c.toDataURL('image/jpeg',.8);URL.revokeObjectURL(im.src);try{localStorage.setItem('vastu-plan-img',IMG)}catch(err){}
+$('planhint').textContent='Your plan photo is behind the grid. Drag and resize the rooms to sit on top of it, then set north.';showPh();draw()};im.src=URL.createObjectURL(f);e.target.value=''};
+$('nophoto').onclick=()=>{IMG=null;try{localStorage.removeItem('vastu-plan-img')}catch(e){}showPh();draw()};showPh();
 $('reft').innerHTML=REF.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
 
 function start(d){let s=d&&d.rooms?d:null;if(!s){try{s=JSON.parse(localStorage.getItem('vastu-plan-v2'))}catch(e){}}

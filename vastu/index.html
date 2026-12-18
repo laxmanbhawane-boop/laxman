@@ -466,6 +466,15 @@ function refOf(w){const hz=Math.abs(w.x2-w.x1)>=Math.abs(w.y2-w.y1),one=hz?w.x1<
 function cutTs(w,start,width){const L=wlen(w),r=refOf(w);let a=Math.max(0,Math.min(L,start)),b=Math.max(0,Math.min(L,start+width));return r.one?[a/L,b/L]:[1-b/L,1-a/L]}
 function cutWall(w,t0,t1){const L=wlen(w),i=S.walls.indexOf(w);if(i<0||(t1-t0)*L<.05)return null;const parts=[];if(t0*L>.05)parts.push(subW(w,0,t0));if((1-t1)*L>.05)parts.push(subW(w,t1,1));S.walls.splice(i,1,...parts);return parts}
 let CUT=null;
+// filling gaps: find the next straight wall on the same line beyond one end
+function lineOf(o){const L=Math.hypot(o.x2-o.x1,o.y2-o.y1)||1;return{L,u:[(o.x2-o.x1)/L,(o.y2-o.y1)/L]}}
+function neighbour(o,side){if(arcOf(o))return null;const{L,u}=lineOf(o);let best=null;
+for(const w of S.walls){if(w===o||arcOf(w))continue;const pr=(x,y)=>[(x-o.x1)*u[0]+(y-o.y1)*u[1],Math.abs(-(x-o.x1)*u[1]+(y-o.y1)*u[0])],a=pr(w.x1,w.y1),b=pr(w.x2,w.y2);
+if(a[1]>.06||b[1]>.06)continue;const lo=Math.min(a[0],b[0]),hi=Math.max(a[0],b[0]);
+if(side===1&&lo>=L-.02){const g=lo-L;if(!best||g<best.g)best={w,g,lo,hi}}if(side===0&&hi<=.02){const g=-hi;if(!best||g<best.g)best={w,g,lo,hi}}}return best}
+function joinTo(o,side){const n=neighbour(o,side);if(!n)return null;const{L,u}=lineOf(o),lo=Math.min(0,n.lo),hi=Math.max(L,n.hi),x0=o.x1,y0=o.y1;
+o.x1=x0+u[0]*lo;o.y1=y0+u[1]*lo;o.x2=x0+u[0]*hi;o.y2=y0+u[1]*hi;o.bulge=0;o.t=Math.max(o.t,n.w.t);S.walls.splice(S.walls.indexOf(n.w),1);return Math.max(0,n.g)}
+function extendW(o,side,d){const{u}=lineOf(o);if(side===0){o.x1-=u[0]*d;o.y1-=u[1]*d}else{o.x2+=u[0]*d;o.y2+=u[1]*d}}
 // doors and windows sit in walls: line them up with the nearest wall and take its thickness
 const OPEN=['door','ddoor','window','slide'];
 function segs(){const a=[];for(const w of S.walls)if(!arcOf(w))a.push([w.x1,w.y1,w.x2,w.y2,w.t]);
@@ -763,6 +772,8 @@ h=`<h2>Wall</h2><div class="g2">${inp('pr-len','Length',lenIn(wlen(o)))}<label>T
 <div class="g2">${inp('pr-cs','Start, from the '+refOf(o).name,lenIn(CUT.s))}${inp('pr-cw','Width to remove',lenIn(CUT.w))}</div>
 <div class="row"><button type="button" class="pri" id="pr-cut">Remove this part</button><button type="button" id="pr-show">${CUT.show?'Hide':'Show'} on plan</button></div>
 <p class="hint">The red part on the plan is what goes. Typical openings: door 3\u2032, main door 3\u20326\u2033, passage 4\u2032, sliding door 6\u2032. The rest of the wall stays.</p>
+<h2>Add to this wall</h2>${arcOf(o)?`<p class="hint">Curved walls can\u2019t be extended. Tap Straight first, or draw another curved wall across the gap.</p>`:(()=>{const r=refOf(o),sA=r.one?0:1,names=[r.name,r.name==='left end'?'right end':'bottom end'];return[sA,1-sA].map((sd,i)=>{const n=neighbour(o,sd);return`<div class="g2">${inp('pr-ex'+i,'Extend at the '+names[i]+' by','')}<label>&nbsp;<button type="button" data-ext="${sd}" data-ei="${i}">Extend</button></label></div>`+(n&&n.g>.02?`<button type="button" data-join="${sd}">Close the ${fmtL(n.g)} gap at the ${names[i]}</button>`:'')}).join('')})()}
+<p class="hint">Close a gap joins this wall with the next wall on the same line into one wall. Extend adds an exact length, so you can fill only part of a gap. You can also draw a new wall across any gap: its ends snap on.</p>
 <h2>Curve</h2><div class="g2">${inp('pr-bg','Bow depth (0 = straight)',lenIn(Math.abs(o.bulge||0)))}<label>&nbsp;<button type="button" id="pr-flipc">Bend other way</button></label></div>
 <div class="row"><button type="button" id="pr-str">Straight</button><button type="button" id="pr-half">Half circle</button><button type="button" id="pr-qtr">Gentle curve</button></div>
 <p class="hint">${arcOf(o)?`Curved wall: radius ${fmtL(arcOf(o).r)}, chord ${fmtL(Math.hypot(o.x2-o.x1,o.y2-o.y1))}. `:''}Angle ${a}\u00b0. Drag the round ends to move them and the white diamond in the middle to bend the wall. Ends snap onto other walls and room corners.</p>
@@ -775,6 +786,8 @@ const cs=(id,key)=>{const el=$(id);el.onfocus=()=>{CUT.show=true;render()};el.on
 $('pr-show').onclick=()=>{CUT.show=!CUT.show;update()};
 $('pr-cut').onclick=()=>{const vs=parseL($('pr-cs').value),vw=parseL($('pr-cw').value);if(!isNaN(vs))CUT.s=vs;if(!isNaN(vw))CUT.w=vw;const L=wlen(o);if(CUT.w<=0||CUT.s>=L){toast('That part is outside this wall ('+fmtL(L)+' long).');return}
 push();const[a,b]=cutTs(o,CUT.s,CUT.w),pr=cutWall(o,a,b);const gone=(b-a)*L;CUT=null;SEL=pr&&pr[0]?{t:'wall',id:pr[0].id}:null;update();toast(fmtL(gone)+' removed. Undo puts it back.')};
+box.querySelectorAll('[data-ext]').forEach(b=>b.onclick=()=>{const v=parseL($('pr-ex'+b.dataset.ei).value);if(isNaN(v)||v===0){toast('Type how much to add, like 1\u20326\u2033');return}push();extendW(o,+b.dataset.ext,v);CUT=null;update();toast('Wall extended by '+fmtL(v))});
+box.querySelectorAll('[data-join]').forEach(b=>b.onclick=()=>{push();const g=joinTo(o,+b.dataset.join);CUT=null;update();toast(g!=null?fmtL(g)+' gap closed. Now one wall of '+fmtL(wlen(o))+'.':'No wall in line there.')});
 $('pr-split').onclick=()=>{push();const i=S.walls.indexOf(o),a1=subW(o,0,.5),a2=subW(o,.5,1);S.walls.splice(i,1,a1,a2);SEL={t:'wall',id:a1.id};update();toast('Wall split into two pieces')};$('pr-t').onchange=ev=>{push();o.t=+ev.target.value;update()}}
 else if(SEL.t==='dim'){h=`<h2>Dimension</h2><p class="hint">Measures <b>${fmtL(wlen(o))}</b>.</p><div class="g2">${inp('pr-off','Distance from the points',lenIn(o.off))}<label>&nbsp;<button type="button" id="pr-sw">Other side</button></label></div>${common}`;box.innerHTML=h;
 bindLen('pr-off',v=>o.off=v);$('pr-sw').onclick=()=>{push();o.off=-o.off;update()}}

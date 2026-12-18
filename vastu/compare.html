@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan studio feature comparison</title>
+<meta name="claude:search" content="A detailed feature comparison between the Vastu plan studio and professional design apps: AutoCAD with its Architecture toolset, Revit, SketchUp Pro, Chief Architect, RoomSketcher, Planner 5D and Vastu floor-plan apps. A filterable matrix marks each feature as yes, partly or no across drafting, architecture, 3D, engineering, collaboration and Vastu, with a summary of gaps and a build order.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--paper:light-dark(#ffffff,#211e1b);--ink:light-dark(#141210,#f1ede7);--soft:light-dark(#5e5852,#b5ada4);--line:light-dark(#cfc9c1,#3a3530);--brick:light-dark(#c8371e,#ff7a5c);
+--yes:light-dark(#1d6b3f,#6fd39a);--yesb:light-dark(#d8eedf,#163524);--part:light-dark(#8a5a00,#f2c063);--partb:light-dark(#f6e8c8,#3a2e12);--no:light-dark(#8f2a1b,#ff9b86);--nob:light-dark(#f4dad4,#3d1d17)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4.4vw,48px);line-height:1.05;margin:0 0 14px;max-width:22ch}
+h2{font-size:clamp(22px,2.6vw,30px);line-height:1.15;margin:0 0 10px}
+p{max-width:72ch;margin:0 0 12px}
+.lede{font-size:18px;color:var(--soft)}
+.top{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:start}
+@media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:3px solid var(--ink);border-bottom:1px solid var(--line);margin:18px 0}
+.figs div{padding:12px 12px 12px 0}.figs b{display:block;font-size:44px;line-height:1}.figs span{font-size:14px;color:var(--soft)}
+.figs .y b{color:var(--yes)}.figs .p b{color:var(--part)}.figs .n b{color:var(--no)}
+.bars{display:grid;gap:7px}
+.bar{display:grid;grid-template-columns:150px minmax(0,1fr) 44px;gap:10px;align-items:center;font-size:14px}
+.bar .t{display:flex;height:16px;border-radius:3px;overflow:hidden;background:var(--line)}
+.bar .t i{display:block}.bar .t .y{background:var(--yes)}.bar .t .p{background:var(--part)}
+.bar.us{font-weight:700}.bar.us .t{outline:2px solid var(--brick);outline-offset:1px}
+@media(max-width:520px){.bar{grid-template-columns:110px minmax(0,1fr) 40px}}
+.verdict{background:var(--paper);border-left:4px solid var(--brick);padding:14px 16px;margin:16px 0}
+.verdict p{margin:0 0 8px}.verdict p:last-child{margin:0}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+.ctl button{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:var(--paper);color:var(--ink);cursor:pointer}
+.ctl button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ctl input{font:inherit;font-size:16px;min-height:44px;padding:0 12px;border-radius:22px;border:1px solid var(--line);background:var(--paper);color:var(--ink);flex:1 1 220px}
+:focus-visible{outline:3px solid var(--brick);outline-offset:2px}
+.scroll{overflow-x:auto;background:var(--paper);border:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;min-width:980px;font-size:14px}
+th,td{padding:8px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+thead th{font-size:13px;color:var(--soft);font-weight:600;background:var(--paper);position:sticky;top:0}
+th.us,td.us{background:light-dark(#fbefe9,#2b1d17)}
+tr.cat td{background:var(--bg);font-weight:700;font-size:15px;padding-top:14px}
+td.f{font-weight:600;min-width:220px}td.f small{display:block;font-weight:400;color:var(--soft);font-size:13px;line-height:1.35;margin-top:2px}
+.c{display:inline-block;font-size:12.5px;font-weight:700;padding:2px 8px;border-radius:10px;white-space:nowrap}
+.c.y{color:var(--yes);background:var(--yesb)}.c.p{color:var(--part);background:var(--partb)}.c.n{color:var(--no);background:var(--nob)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+ol.plan{margin:0;padding-left:22px}ol.plan li{margin:0 0 10px}ol.plan b{color:var(--brick)}
+.src{font-size:14px;color:var(--soft)}.src a{color:inherit}
+.note{font-size:14px;color:var(--soft)}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap top">
+<div>
+<h1>Our studio leads on Vastu and costing, matches the basics of precise drafting, and still trails on BIM, rendering and teamwork</h1>
+<p class="lede">A feature-by-feature check of the Vastu plan studio against AutoCAD with its Architecture toolset, Revit, SketchUp Pro, Chief Architect, RoomSketcher, Planner 5D and Vastu floor-plan apps, from their official pages and help docs.</p>
+<div class="figs" id="figs"></div>
+<div class="verdict">
+<p><b>Where we are strong:</b> Vastu analysis of rooms and furniture, including which way the bed, stove and Devghar face; a cost estimate built straight from the drawing; inside, wall-centre and outside sizes; and an AutoCAD-style command line with exact typed input, snaps, trim and extend. It all runs free in a browser on a phone.</p>
+<p><b>Biggest gaps:</b> no parametric BIM objects, constraints or families like Revit; no DWG open or save (DXF export only); no sections, pitched roofs, ceiling plans or sheet sets; no photo-real rendering; no multi-user collaboration; no structural or energy analysis.</p>
+</div>
+</div>
+<div>
+<h2>Share of features covered</h2>
+<p class="note">Full counts as 1, partly as half, across the <span id="nrows"></span> features below. The list includes Vastu and costing rows that only we and the Vastu apps cover, which lifts our score; on drafting, BIM and documentation alone we are clearly behind Revit, AutoCAD and Chief Architect.</p>
+<div class="bars" id="bars"></div>
+</div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>The full matrix</h2>
+<div class="ctl" role="group" aria-label="Filter">
+<button type="button" data-f="all" class="on">All features</button><button type="button" data-f="gap">Where we lack it</button><button type="button" data-f="lead">Where we lead</button>
+<input type="search" id="q" placeholder="Search a feature, e.g. stairs, DWG, Vastu" aria-label="Search features">
+</div>
+<div class="ctl" id="cats" role="group" aria-label="Category"></div>
+<div class="scroll"><table id="mx"><thead><tr><th>Feature</th><th>AutoCAD + Architecture</th><th>Revit</th><th>SketchUp Pro</th><th>Chief Architect</th><th>RoomSketcher</th><th>Planner 5D</th><th>Vastu apps</th><th class="us">Our studio</th></tr></thead><tbody></tbody></table></div>
+<p class="note">Yes = built in. Partly = limited, needs an add-on, or only some tiers. No = not available. Competitor marks come from the vendors' own feature and help pages listed below, plus well-documented core features; vendor features change with each release, so check the latest version before deciding.</p>
+</div></section>
+
+<section class="band" style="background:var(--paper)"><div class="wrap two">
+<div>
+<h2>What to build next, in order</h2>
+<ol class="plan" id="plan"></ol>
+</div>
+<div>
+<h2>What we will not match in a web page</h2>
+<p>Some things need a desktop engine, a server or a team of engineers: Revit-level BIM (families, worksharing, energy and structural analysis), photo-real ray-traced rendering, native DWG read and write (Autodesk's format), IFC certification, and point-cloud scanning. For those, the studio should hand off cleanly: DXF, GLB and STL export already work, and IFC export would be the next bridge.</p>
+<h2 style="margin-top:22px">Sources</h2>
+<div class="src" id="src"></div>
+</div>
+</div></section>
+
+<script>
+{
+const T=['AutoCAD','Revit','SketchUp','Chief','RoomSketcher','Planner 5D','Vastu apps','Ours'];
+// rows: [category, feature, note, AutoCAD, Revit, SketchUp, Chief, RoomSketcher, Planner5D, VastuApps, Ours] with y / p / n
+const R=[
+['Precise drafting','Command line and typed coordinates','Absolute, relative and polar input','y','p','y','y','p','p','n','y'],
+['Precise drafting','Object snaps','Ends, middles, faces, corners','y','y','y','y','p','p','n','y'],
+['Precise drafting','Ortho and polar tracking','Locked angles while drawing','y','y','y','y','p','p','n','p'],
+['Precise drafting','Trim and extend','','y','y','p','y','n','n','n','y'],
+['Precise drafting','Offset (parallel copy at a distance)','','y','y','y','y','n','n','n','n'],
+['Precise drafting','Fillet and chamfer','Round or bevel corners between two lines','y','p','p','y','n','n','n','n'],
+['Precise drafting','Move, copy, rotate, mirror, array','Ours: move, copy, rotate, mirror and turn the whole plan; no arrays','y','y','y','y','p','p','n','p'],
+['Precise drafting','Parametric constraints','Dimensions and relations that drive geometry','y','y','n','p','n','n','n','n'],
+['Precise drafting','Measure and dimension tools','','y','y','y','y','y','p','p','y'],
+['Precise drafting','Millimetre precision and unit choice','','y','y','y','y','p','p','n','y'],
+['Organisation','Layers you can create and name','Ours: fixed layer set you can show or hide','y','y','y','y','n','p','n','p'],
+['Organisation','Reusable symbols (blocks, families, components)','Ours: built-in library and custom items; no user-made blocks','y','y','y','y','y','y','n','p'],
+['Organisation','Linked drawings (xrefs, links)','','y','y','p','p','n','n','n','n'],
+['Organisation','Undo history and saved versions','','y','y','y','y','y','y','p','y'],
+['Organisation','Drawing audit and clean-up','AutoCAD OVERKILL and AUDIT; ours finds overlaps, clashes and loose doors','y','y','p','p','n','n','n','y'],
+['Architecture objects','Walls with types and thickness','Ours: brick, AAC, RCC, stone, gypsum, wood, glass with hatching','y','y','n','y','y','y','n','y'],
+['Architecture objects','Automatic wall joins and clean-up','Ours: exact joins when walls are built from rooms; manual walls join at centres','y','y','n','y','y','y','n','p'],
+['Architecture objects','Doors and windows set into walls','','y','y','p','y','y','y','n','y'],
+['Architecture objects','Curved walls and round rooms','','y','y','y','y','p','y','n','y'],
+['Architecture objects','Rooms with names and areas','Ours: inside (carpet), wall-centre and outside sizes','y','y','n','y','y','y','p','y'],
+['Architecture objects','Multiple floors and levels','','p','y','p','y','y','y','p','y'],
+['Architecture objects','Stairs','Ours: straight stair with slab opening only','y','y','p','y','y','y','n','p'],
+['Architecture objects','Roofs','Ours: flat roof slab only','y','y','p','y','p','y','n','p'],
+['Architecture objects','Ceiling and lighting plans','','y','y','n','y','n','p','n','n'],
+['Architecture objects','Sections','Cut views through the building','y','y','y','y','n','n','n','n'],
+['Architecture objects','Elevations','Ours: 3D views from north, south, east and west, not drafted elevations','y','y','p','y','p','p','n','p'],
+['Architecture objects','Site plan, plot and terrain','','p','y','y','y','p','p','p','n'],
+['Architecture objects','Furniture, kitchen and bathroom library','','p','y','y','y','y','y','n','y'],
+['Documentation','Automatic room dimensions','','p','y','n','y','y','p','n','y'],
+['Documentation','Schedules (rooms, doors, windows)','Ours: room schedule and quantities; no door or window schedule','y','y','n','y','n','n','n','p'],
+['Documentation','Print sheet with title block','Ours: one sheet per floor, A4 to A2, with scale','y','y','y','y','y','p','p','y'],
+['Documentation','Sheet sets (many sheets in one set)','','y','y','y','y','n','n','n','n'],
+['Documentation','Text notes and annotations','','y','y','y','y','y','p','p','y'],
+['Visuals','3D model from the plan','','y','y','y','y','y','y','p','y'],
+['Visuals','Materials and your own textures','','y','y','y','y','y','y','n','y'],
+['Visuals','Photo-real rendering','Ours: real-time 3D only','y','y','p','y','y','y','n','n'],
+['Visuals','Walkthrough and video','Ours: walk inside, 360° orbit and room-tour videos (WebM)','p','p','y','y','y','y','n','y'],
+['Visuals','Sun and shadow study','Ours: time-of-day sun with day animation','y','y','y','y','n','p','n','y'],
+['Visuals','VR or AR viewing','','p','p','p','y','p','p','n','n'],
+['Engineering','Bill of quantities with costs','Ours: 25+ items from the drawing, editable rates, GST','n','p','n','y','n','n','n','y'],
+['Engineering','Wall-cutting advice (structural and practical)','Ours: load-bearing warnings, lintels, pipes, wiring, permissions','n','n','n','n','n','n','n','y'],
+['Engineering','Structural analysis','','n','p','n','n','n','n','n','n'],
+['Engineering','Electrical and plumbing design','Ours: points, symbols and pipe or wire runs; no circuit sizing','y','y','p','y','n','p','n','p'],
+['Engineering','Energy and daylight analysis','','n','y','p','p','n','n','n','n'],
+['Engineering','Clash detection','Ours: furniture and wall overlaps only','p','y','n','p','n','n','n','p'],
+['Files and platform','Open and save DWG','Ours: DXF export only, no DWG','y','y','y','y','n','p','n','p'],
+['Files and platform','Import a plan image or PDF to trace','','y','y','y','y','y','y','y','y'],
+['Files and platform','IFC (BIM exchange)','','y','y','y','y','n','n','n','n'],
+['Files and platform','3D model export (STL, GLB, OBJ)','','y','y','y','y','n','p','n','y'],
+['Files and platform','Runs in a browser and on phones','','y','n','y','n','y','y','y','y'],
+['Files and platform','Multi-user collaboration','','y','y','y','p','p','p','n','n'],
+['Files and platform','Scripting and automation','','y','y','y','n','n','p','n','n'],
+['Files and platform','AI assistant','Ours: through Claude in the chat, not inside the page','y','y','p','p','y','y','y','p'],
+['Files and platform','Room scanning (LiDAR or camera)','','n','p','y','y','y','y','y','n'],
+['Files and platform','Free to use','','n','n','p','n','p','p','p','y'],
+['Vastu','Vastu zones over the plan','Ours: 8 directions and the centre; no 16-zone or 32-pada grid','n','n','n','n','n','n','y','p'],
+['Vastu','Vastu check of each room','','n','n','n','n','n','n','y','y'],
+['Vastu','Furniture direction checks','Bed head, stove, Devghar, desk, toilet seat, cupboard doors','n','n','n','n','n','n','p','y'],
+['Vastu','North from a compass reading','','n','n','p','p','n','n','y','y'],
+['Vastu','Mirror or turn a plan and compare Vastu','','n','n','n','n','n','n','n','y'],
+['Vastu','Vastu advice when cutting walls','','n','n','n','n','n','n','n','y'],
+['Vastu','Remedies and score out of 100','','n','n','n','n','n','n','y','p']];
+const PLAN=[['Offset and fillet','the two most-used drafting edits we still lack.'],['Sections and drafted elevations','cut views and true elevation drawings for permits.'],['16-zone and 32-pada Vastu grids','what dedicated Vastu apps already offer, plus a score and remedies.'],['User blocks and named layers','save your own symbols and organise drawings like AutoCAD.'],['Door and window schedules','with sizes and counts, alongside the room schedule.'],['DXF import','open AutoCAD drawings, not just export them.'],['Sheet sets and a ceiling plan','several sheets per project, plus lighting and ceiling layouts.'],['Roof generator and site plan','pitched roofs, plot boundary, setbacks, compound wall and gate.'],['IFC export','the bridge to Revit and other BIM tools.']];
+const SRC=[['AutoCAD features','https://www.autodesk.com/in/products/autocad/features'],['AutoCAD 2026 release','https://www.autodesk.com/blogs/autocad/autocad-2026/'],['AutoCAD Architecture toolset','https://www.autodesk.com/products/autocad/included-toolsets/autocad-architecture'],['AutoCAD Architecture quick start','https://help.autodesk.com/cloudhelp/2026/ENU/AutoCAD-Architecture/files/GUID-0EC70E35-2A2C-4394-9461-561E50F48CF6.htm'],['Revit features','https://www.autodesk.com/in/products/revit/features'],['Revit overview','https://www.autodesk.com/products/revit/overview'],['Revit 2027.3 and 2027.4','https://www.autodesk.com/blogs/aec/2026/11/10/whats-new-in-revit-2027-3-and-2027-4/'],['SketchUp Pro','https://help.sketchup.com/en/admin/sketchup-pro'],['SketchUp LayOut plans','https://www.sketchup.com/blog/en-US/article/creating-plan-your-sketchup-model-layout'],['Chief Architect Premier','https://www.chiefarchitect.com/products/home-design/premier/'],['RoomSketcher features','https://www.roomsketcher.com/features/'],['RoomSketcher floor plans','https://www.roomsketcher.com/floor-plans/'],['Planner 5D AI tools','https://planner5d.com/ai'],['Planner 5D AI Studio','https://support.planner5d.com/en/articles/15458561-about-ai-studio'],['Kshetra (Vastu)','https://www.getapp.com/all-software/a/kshetra/'],['Vastu Map (iOS)','https://apps.apple.com/app/id6757268778'],['PTC Creo Parametric','https://www.ptc.com/en/products/creo/parametric']];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const L={y:'Yes',p:'Partly',n:'No'},$=id=>document.getElementById(id);
+const score=i=>R.reduce((s,r)=>s+(r[3+i]==='y'?1:r[3+i]==='p'?.5:0),0);
+const us=R.map(r=>r[10]),cy=us.filter(v=>v==='y').length,cp=us.filter(v=>v==='p').length,cn=us.filter(v=>v==='n').length;
+$('figs').innerHTML=`<div class="y"><b>${cy}</b><span>features we have in full</span></div><div class="p"><b>${cp}</b><span>we have in part</span></div><div class="n"><b>${cn}</b><span>we do not have yet</span></div>`;
+$('nrows').textContent=R.length;
+$('bars').innerHTML=T.map((t,i)=>{const ys=R.filter(r=>r[3+i]==='y').length,ps=R.filter(r=>r[3+i]==='p').length,s=score(i);return{t,i,ys,ps,s}}).sort((a,b)=>b.s-a.s).map(o=>`<div class="bar${o.i===7?' us':''}"><span>${o.i===7?'Our studio':o.t}</span><span class="t"><i class="y" style="width:${o.ys/R.length*100}%"></i><i class="p" style="width:${o.ps/R.length*100}%"></i></span><span>${Math.round(o.s/R.length*100)}%</span></div>`).join('');
+const cats=[...new Set(R.map(r=>r[0]))];let F='all',CAT=null;
+$('cats').innerHTML=`<button type="button" data-c="" class="on">Every category</button>`+cats.map(c=>`<button type="button" data-c="${esc(c)}">${esc(c)}</button>`).join('');
+function lead(r){const o=r[10],others=r.slice(3,10);return o==='y'&&others.filter(v=>v==='y').length<=1}
+function draw(){const q=$('q').value.trim().toLowerCase();let h='',last='';
+for(const r of R){if(CAT&&r[0]!==CAT)continue;if(F==='gap'&&r[10]==='y')continue;if(F==='lead'&&!lead(r))continue;if(q&&!(r[1]+' '+r[2]+' '+r[0]).toLowerCase().includes(q))continue;
+if(r[0]!==last){h+=`<tr class="cat"><td colspan="9">${esc(r[0])}</td></tr>`;last=r[0]}
+h+=`<tr><td class="f">${esc(r[1])}${r[2]?`<small>${esc(r[2])}</small>`:''}</td>${r.slice(3).map((v,i)=>`<td${i===7?' class="us"':''}><span class="c ${v}">${L[v]}</span></td>`).join('')}</tr>`}
+$('mx').tBodies[0].innerHTML=h||'<tr><td colspan="9">No features match.</td></tr>'}
+document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{F=b.dataset.f;document.querySelectorAll('[data-f]').forEach(x=>x.classList.toggle('on',x===b));draw()});
+$('cats').onclick=e=>{const b=e.target.closest('button');if(!b)return;CAT=b.dataset.c||null;$('cats').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));draw()};
+$('q').oninput=draw;draw();
+$('plan').innerHTML=PLAN.map(p=>`<li><b>${p[0]}</b>: ${p[1]}</li>`).join('');
+$('src').innerHTML=SRC.map(s=>`<div><a href="${s[1]}">${esc(s[0])}</a></div>`).join('');
+addEventListener('claude:export',e=>e.detail.setRows('#mx',R.map(r=>({Category:r[0],Feature:r[1],Note:r[2],AutoCAD:L[r[3]],Revit:L[r[4]],'SketchUp Pro':L[r[5]],'Chief Architect':L[r[6]],RoomSketcher:L[r[7]],'Planner 5D':L[r[8]],'Vastu apps':L[r[9]],'Our studio':L[r[10]]}))));
+}
+</script>
+</body>
+</html>

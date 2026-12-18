@@ -117,7 +117,8 @@ footer{color:var(--soft);font-size:14px}
 <button type="button" data-tool="dim" title="Add a dimension line (D)"><svg viewBox="0 0 24 24"><path d="M3 12h18M3 7v10M21 7v10" stroke="currentColor" stroke-width="2" fill="none"/></svg>Dimension</button>
 <button type="button" data-tool="measure" title="Measure a distance (M)"><svg viewBox="0 0 24 24"><rect x="2" y="8" width="20" height="8" stroke="currentColor" stroke-width="2" fill="none"/><path d="M6 8v4M10 8v3M14 8v4M18 8v3" stroke="currentColor" stroke-width="2"/></svg>Measure</button>
 <button type="button" data-tool="text" title="Add a note (T)"><svg viewBox="0 0 24 24"><path d="M5 5h14M12 5v15" stroke="currentColor" stroke-width="2.5"/></svg>Text</button>
-<button type="button" data-tool="erase" title="Erase: tap anything to delete it, or drag along a wall to cut out that part (E)"><svg viewBox="0 0 24 24"><path d="M4 15l8-8 7 7-5 5H8z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14 19h7" stroke="currentColor" stroke-width="2"/></svg>Erase</button>
+<button type="button" data-tool="arc" title="Curved wall: drag from one end to the other, then bend it with the diamond (C)"><svg viewBox="0 0 24 24"><path d="M3 19Q12 1 21 19" stroke="currentColor" stroke-width="3.5" fill="none"/></svg>Curved wall</button>
+<button type="button" data-tool="erase" title="Erase: drag along a wall to cut out exactly that part, or tap a wall to type the size of the opening (E)"><svg viewBox="0 0 24 24"><path d="M4 15l8-8 7 7-5 5H8z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14 19h7" stroke="currentColor" stroke-width="2"/></svg>Erase</button>
 <span class="sep"></span>
 <button type="button" id="undo" title="Undo (Ctrl+Z)">Undo</button>
 <button type="button" id="redo" title="Redo (Ctrl+Y)">Redo</button>
@@ -204,7 +205,7 @@ footer{color:var(--soft);font-size:14px}
 <div id="layers"></div>
 <h2>Keyboard shortcuts</h2>
 <dl class="keys">
-<dt>V H Q W D M T E</dt><dd>Select, pan, room, wall, dimension, measure, text, erase</dd>
+<dt>V H Q W C D M T E</dt><dd>Select, pan, room, wall, curved wall, dimension, measure, text, erase</dd>
 <dt>Wheel, pinch</dt><dd>Zoom; drag empty space to pan</dd>
 <dt>+ − 0</dt><dd>Zoom in, out, fit</dd>
 <dt>R / Shift+R</dt><dd>Rotate selected 90° / 15°</dd>
@@ -460,6 +461,11 @@ const ex=S.walls.filter(w=>!arcOf(w));const thick=(onOuter)=>onOuter?S.wt:.375;
 for(const y in H){const cut=ex.filter(w=>Math.abs(w.y1-y)<.02&&Math.abs(w.y2-y)<.02).map(w=>[Math.min(w.x1,w.x2),Math.max(w.x1,w.x2)]);for(const[a,b]of minus(merge(H[y]),cut))out.push({id:nid('w'),x1:a,y1:+y,x2:b,y2:+y,t:thick(fb&&(Math.abs(y-fb.y)<.02||Math.abs(y-fb.y-fb.h)<.02)),bulge:0})}
 for(const x in V){const cut=ex.filter(w=>Math.abs(w.x1-x)<.02&&Math.abs(w.x2-x)<.02).map(w=>[Math.min(w.y1,w.y2),Math.max(w.y1,w.y2)]);for(const[a,b]of minus(merge(V[x]),cut))out.push({id:nid('w'),x1:+x,y1:a,x2:+x,y2:b,t:thick(fb&&(Math.abs(x-fb.x)<.02||Math.abs(x-fb.x-fb.w)<.02)),bulge:0})}
 S.walls.push(...out);S.lay.walls=1;return out.length}
+// measured cuts: distances are taken from the left end (or the top end of an upright wall)
+function refOf(w){const hz=Math.abs(w.x2-w.x1)>=Math.abs(w.y2-w.y1),one=hz?w.x1<=w.x2:w.y1<=w.y2;return{one,name:hz?'left end':'top end'}}
+function cutTs(w,start,width){const L=wlen(w),r=refOf(w);let a=Math.max(0,Math.min(L,start)),b=Math.max(0,Math.min(L,start+width));return r.one?[a/L,b/L]:[1-b/L,1-a/L]}
+function cutWall(w,t0,t1){const L=wlen(w),i=S.walls.indexOf(w);if(i<0||(t1-t0)*L<.05)return null;const parts=[];if(t0*L>.05)parts.push(subW(w,0,t0));if((1-t1)*L>.05)parts.push(subW(w,t1,1));S.walls.splice(i,1,...parts);return parts}
+let CUT=null;
 // doors and windows sit in walls: line them up with the nearest wall and take its thickness
 const OPEN=['door','ddoor','window','slide'];
 function segs(){const a=[];for(const w of S.walls)if(!arcOf(w))a.push([w.x1,w.y1,w.x2,w.y2,w.t]);
@@ -573,7 +579,7 @@ h+=`<g data-k="mark:${it.id}" transform="translate(${it.x} ${it.y})" style="curs
 return h}
 
 // selection, handles and live measuring
-function overlay(k){if(!SEL&&!M&&!(act&&act.k==='erase'))return'';const fz=px=>px/k,H=(id,x,y,shp)=>shp==='c'?`<circle data-k="h:${id}" cx="${x}" cy="${y}" r="${fz(8)}" fill="var(--kum)" stroke="#fff" stroke-width="${2/k}"/>`:`<rect data-k="h:${id}" x="${x-fz(7)}" y="${y-fz(7)}" width="${fz(14)}" height="${fz(14)}" fill="var(--kum)" stroke="#fff" stroke-width="${2/k}"/>`;
+function overlay(k){if(!SEL&&!M&&!(act&&act.k==='erase'))return'';const o0=()=>obj(SEL);const fz=px=>px/k,H=(id,x,y,shp)=>shp==='c'?`<circle data-k="h:${id}" cx="${x}" cy="${y}" r="${fz(8)}" fill="var(--kum)" stroke="#fff" stroke-width="${2/k}"/>`:`<rect data-k="h:${id}" x="${x-fz(7)}" y="${y-fz(7)}" width="${fz(14)}" height="${fz(14)}" fill="var(--kum)" stroke="#fff" stroke-width="${2/k}"/>`;
 let h='';const o=SEL&&obj(SEL),dash=`fill="none" stroke="var(--kum)" stroke-width="${2/k}" stroke-dasharray="${6/k} ${4/k}" pointer-events="none"`;
 if(o&&SEL.t==='room'){h+=`<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" ${dash}/>`;if(!o.lock)[['nw',0,0],['n',.5,0],['ne',1,0],['e',1,.5],['se',1,1],['s',.5,1],['sw',0,1],['w',0,.5]].forEach(([n,a,b])=>h+=H(n,o.x+a*o.w,o.y+b*o.h))}
 if(o&&(SEL.t==='wall'||SEL.t==='dim')){const wm=wmid(o);if(SEL.t==='wall')h+=`<path d="${wpath(o)}" fill="none" stroke="var(--kum)" stroke-width="${2/k}" pointer-events="none"/>`+(o.lock?'':`<rect data-k="h:bg" x="${wm[0]-fz(7)}" y="${wm[1]-fz(7)}" width="${fz(14)}" height="${fz(14)}" transform="rotate(45 ${wm[0]} ${wm[1]})" fill="#fff" stroke="var(--kum)" stroke-width="${2.5/k}"/>`)+`<text x="${wm[0]}" y="${wm[1]-fz(14)}" text-anchor="middle" font-size="${fz(12)}" font-weight="700" fill="var(--kum)" stroke="var(--paper)" stroke-width="${3/k}" paint-order="stroke" pointer-events="none">${fmtL(wlen(o))}</text>`;if(!o.lock)h+=H('p1',o.x1,o.y1,'c')+H('p2',o.x2,o.y2,'c')}
@@ -581,7 +587,8 @@ if(o&&SEL.t==='furn'){const W=o.w,Hh=o.h;h+=`<g transform="translate(${o.x} ${o.
 if(!o.lock)h+=`<line x1="0" y1="${-Hh/2}" x2="0" y2="${-Hh/2-fz(28)}" stroke="var(--kum)" stroke-width="${1.5/k}" pointer-events="none"/>`+H('rot',0,-Hh/2-fz(28),'c')+H('sz',W/2,Hh/2);h+='</g>'}
 if(o&&SEL.t==='text'){const w=o.t.length*o.s*.55;h+=`<rect x="${o.x-fz(3)}" y="${o.y-o.s}" width="${w+fz(6)}" height="${o.s*1.3}" ${dash}/>`}
 if(o&&SEL.t==='photo'){h+=`<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" ${dash}/>`;if(!o.lock)h+=H('ph',o.x+o.w,o.y+o.h)}
-if(act&&act.k==='erase'&&Math.abs(act.t1-act.t0)>.001){const w=act.w,a=Math.min(act.t0,act.t1),b=Math.max(act.t0,act.t1),sw=subW(w,a,b);uid--;h+=`<path d="${wpath(sw)}" fill="none" stroke="#e53935" stroke-width="${Math.max(w.t,6/k)}" stroke-opacity=".75" pointer-events="none"/><text x="${wmid(sw)[0]}" y="${wmid(sw)[1]-fz(14)}" text-anchor="middle" font-size="${fz(13)}" font-weight="700" fill="#e53935" stroke="var(--paper)" stroke-width="${3/k}" paint-order="stroke" pointer-events="none">Remove ${fmtL(wlen(sw))}</text>`}
+if(act&&act.k==='erase'&&Math.abs(act.t1-act.t0)>.001){const w=act.w,a=Math.min(act.t0,act.t1),b=Math.max(act.t0,act.t1),sw=subW(w,a,b);uid--;h+=`<path d="${wpath(sw)}" fill="none" stroke="#e53935" stroke-width="${Math.max(w.t,6/k)}" stroke-opacity=".75" pointer-events="none"/><text x="${wmid(sw)[0]}" y="${wmid(sw)[1]-fz(14)}" text-anchor="middle" font-size="${fz(13)}" font-weight="700" fill="#e53935" stroke="var(--paper)" stroke-width="${3/k}" paint-order="stroke" pointer-events="none">Remove ${fmtL(wlen(sw))}, starting ${fmtL(refOf(w).one?a*wlen(w):(1-b)*wlen(w))} from the ${refOf(w).name}</text>`}
+if(CUT&&CUT.show&&SEL&&SEL.t==='wall'&&SEL.id===CUT.id&&o0()){const w=o0(),[a,b]=cutTs(w,CUT.s,CUT.w);if(b>a){const sw=subW(w,a,b);uid--;h+=`<path d="${wpath(sw)}" fill="none" stroke="#e53935" stroke-width="${Math.max(w.t,6/k)}" stroke-opacity=".8" pointer-events="none"/>`}}
 if(M){const L2=Math.hypot(M.x2-M.x1,M.y2-M.y1);h+=`<g pointer-events="none"><line x1="${M.x1}" y1="${M.y1}" x2="${M.x2}" y2="${M.y2}" stroke="var(--kum)" stroke-width="${2/k}" stroke-dasharray="${6/k} ${4/k}"/><circle cx="${M.x1}" cy="${M.y1}" r="${fz(4)}" fill="var(--kum)"/><circle cx="${M.x2}" cy="${M.y2}" r="${fz(4)}" fill="var(--kum)"/><text x="${(M.x1+M.x2)/2}" y="${(M.y1+M.y2)/2-fz(10)}" text-anchor="middle" font-size="${fz(14)}" font-weight="700" fill="var(--kum)" stroke="var(--paper)" stroke-width="${4/k}" paint-order="stroke">${fmtL(L2)}</text></g>`}
 return h}
 
@@ -593,14 +600,14 @@ function render(){const vb=vbox(),k=CAM.z;svg.setAttribute('viewBox',`${vb.x} ${
 svg.innerHTML=scene(PS,k,{vb,hl:hlFor()})+overlay(k);
 $('compass').innerHTML=`<circle r="27" fill="var(--paper)" stroke="var(--line)" stroke-width="2"/><g transform="rotate(${S.north})"><path d="M0-21L7 0H-7Z" fill="var(--kum)"/><path d="M0 21L7 0H-7Z" fill="var(--soft)"/><text y="-23" text-anchor="middle" font-size="11" font-weight="700" fill="var(--kum)">N</text></g>`;
 const nice=[.5,1,2,5,10,20,50,100].find(v=>v*k>=70)||100;$('sbar').querySelector('div').style.width=nice*k+'px';$('sbar').querySelector('span').textContent=fmtL(nice);
-svg.classList.toggle('pan',TOOL==='pan');svg.classList.toggle('draw',['room','wall','dim','measure','text','erase'].includes(TOOL));status()}
+svg.classList.toggle('pan',TOOL==='pan');svg.classList.toggle('draw',['room','wall','dim','measure','text','erase','arc'].includes(TOOL));status()}
 function status(){const o=SEL&&obj(SEL);let s=`<span>Zoom <b>${Math.round(CAM.z/18*100)}%</b></span>`;
 if(CUR)s+=`<span>Cursor <b>${fmtL(CUR.x)}, ${fmtL(CUR.y)}</b></span>`;
 if(o&&SEL.t==='room')s+=`<span>${esc(o.label)} <b>${fmtL(o.w)} \u00d7 ${fmtL(o.h)} = ${fmtA(rArea(o))}</b></span>`;
 if(o&&SEL.t==='furn')s+=`<span>${esc(o.label||FT[o.k].l)} <b>${fmtL(o.w)} \u00d7 ${fmtL(o.h)}, ${o.rot||0}\u00b0</b></span>`;
 if(o&&(SEL.t==='wall'||SEL.t==='dim'))s+=`<span>Length <b>${fmtL(wlen(o))}</b></span>`;
 if(M)s+=`<span>Measured <b>${fmtL(Math.hypot(M.x2-M.x1,M.y2-M.y1))}</b></span>`;
-const tips={select:'Drag to move. Doors and windows snap into walls (hold Alt to place freely). Drag empty space to pan. Pinch or wheel to zoom.',pan:'Drag to move around the drawing.',room:'Drag a rectangle to draw a room.',wall:'Drag from one end of the wall to the other. Hold Alt for any angle.',dim:'Drag between two points to add a dimension.',measure:'Drag between two points to measure.',text:'Tap where the note should go.',erase:'Drag along a wall to cut out that part, or tap anything to delete it.'};
+const tips={select:'Drag to move. Doors and windows snap into walls (hold Alt to place freely). Drag empty space to pan. Pinch or wheel to zoom.',pan:'Drag to move around the drawing.',room:'Drag a rectangle to draw a room.',wall:'Drag from one end of the wall to the other. Hold Alt for any angle.',dim:'Drag between two points to add a dimension.',measure:'Drag between two points to measure.',text:'Tap where the note should go.',erase:'Drag along a wall to cut out exactly that part, or tap a wall to type the opening size. Tapping furniture or notes deletes them.',arc:'Drag from one end of the curved wall to the other, then drag the white diamond to set the curve.'};
 s+=`<span>${tips[TOOL]}</span>`;$('status').innerHTML=s}
 
 // ---------- history ----------
@@ -633,9 +640,9 @@ if(t==='wall'){const w=S.walls.find(o=>o.id===id);if(!w)return;const t0=tOf(w,p)
 if(t==='room'){const r=S.rooms.find(o=>o.id===id);if(r&&!r.nowall){push();const n=convertWalls();SEL=null;update();toast(n?'Room edges are now separate walls. Drag along a wall to cut a part out, or tap a wall to delete it.':'Nothing to change here.');return}
 toast('This room\u2019s walls are separate pieces: drag along a wall to cut it. To delete the room\u2019s floor, tap Delete in Properties.');return}
 if(t==='h'||t==='photo')return;push();SEL={t,id};delSel();return}
-const sp0={x:snap(p.x),y:snap(p.y)},sp=(TOOL==='wall'||TOOL==='dim')?endSnap(sp0.x,sp0.y):sp0;
+const sp0={x:snap(p.x),y:snap(p.y)},sp=(TOOL==='wall'||TOOL==='arc'||TOOL==='dim')?endSnap(sp0.x,sp0.y):sp0;
 if(TOOL==='room'){const r={id:nid('r'),type:'living',label:'Room',x:sp.x,y:sp.y,w:0,h:0};S.rooms.push(r);act={k:'create',t:'room',o:r,p0:sp,before};SEL={t:'room',id:r.id}}
-else if(TOOL==='wall'){const w={id:nid('w'),x1:sp.x,y1:sp.y,x2:sp.x,y2:sp.y,t:S.wt};S.walls.push(w);act={k:'create',t:'wall',o:w,before};SEL={t:'wall',id:w.id}}
+else if(TOOL==='wall'||TOOL==='arc'){const w={id:nid('w'),x1:sp.x,y1:sp.y,x2:sp.x,y2:sp.y,t:S.wt,bulge:0};S.walls.push(w);act={k:'create',t:'wall',arc:TOOL==='arc',o:w,before};SEL={t:'wall',id:w.id}}
 else if(TOOL==='dim'){const d={id:nid('d'),x1:sp.x,y1:sp.y,x2:sp.x,y2:sp.y,off:1.5};S.dims.push(d);act={k:'create',t:'dim',o:d,before};SEL={t:'dim',id:d.id}}
 else if(TOOL==='measure'){M={x1:sp.x,y1:sp.y,x2:sp.x,y2:sp.y};act={k:'measure'}}
 else if(TOOL==='text'){push();const t={id:nid('t'),x:sp.x,y:sp.y,t:'Note',s:1};S.texts.push(t);SEL={t:'text',id:t.id};setTool('select');tab('props');update();const i=$('pr-text');if(i){i.focus();i.select()}return}
@@ -648,7 +655,7 @@ CAM.z=z;CAM.x=wx-(c.x-r.left-r.width/2)/z;CAM.y=wy-(c.y-r.top-r.height/2)/z;rend
 if(act.k==='pan'){const dx=e.clientX-act.sx,dy=e.clientY-act.sy;if(Math.abs(dx)+Math.abs(dy)>3)act.moved=true;CAM.x=act.cam0.x-dx/CAM.z;CAM.y=act.cam0.y-dy/CAM.z;render();return}
 act.changed=true;const o=act.o,dx=p.x-(act.p0?act.p0.x:0),dy=p.y-(act.p0?act.p0.y:0),q=act.orig;
 if(act.k==='move'){if(SEL.t==='wall'||SEL.t==='dim'){const sx=snap(dx),sy=snap(dy);o.x1=q.x1+sx;o.y1=q.y1+sy;o.x2=q.x2+sx;o.y2=q.y2+sy}else{o.x=snap(q.x+dx);o.y=snap(q.y+dy);if(SEL.t==='furn'&&OPEN.includes(FT[o.k]?.d)&&!e.altKey)host(o,q)}}
-else if(act.k==='create'){const sp={x:snap(p.x),y:snap(p.y)};if(act.t==='room'){o.x=Math.min(act.p0.x,sp.x);o.y=Math.min(act.p0.y,sp.y);o.w=Math.abs(sp.x-act.p0.x);o.h=Math.abs(sp.y-act.p0.y)}else{let r=angSnap(o.x1,o.y1,p.x,p.y,e.altKey);r=endSnap(r.x,r.y,o);const r2=endSnap(p.x,p.y,o);if(r2.x!==p.x||r2.y!==p.y)r=r2;o.x2=r.x;o.y2=r.y}}
+else if(act.k==='create'){const sp={x:snap(p.x),y:snap(p.y)};if(act.t==='room'){o.x=Math.min(act.p0.x,sp.x);o.y=Math.min(act.p0.y,sp.y);o.w=Math.abs(sp.x-act.p0.x);o.h=Math.abs(sp.y-act.p0.y)}else{let r=angSnap(o.x1,o.y1,p.x,p.y,e.altKey);r=endSnap(r.x,r.y,o);const r2=endSnap(p.x,p.y,o);if(r2.x!==p.x||r2.y!==p.y)r=r2;o.x2=r.x;o.y2=r.y;if(act.arc)o.bulge=Math.round(Math.hypot(o.x2-o.x1,o.y2-o.y1)*.25*20)/20}}
 else if(act.k==='erase'){act.t1=tOf(act.w,p);render();return}
 else if(act.k==='measure'){const r=angSnap(M.x1,M.y1,p.x,p.y,true);M.x2=r.x;M.y2=r.y}
 else if(act.k==='handle'){const h=act.h;
@@ -662,10 +669,11 @@ update({panel:false})});
 function endPtr(e){ptrs.delete(e.pointerId);if(act&&act.k==='pinch'){if(ptrs.size<2)act=null;return}if(!act)return;const a=act;act=null;
 if(a.k==='pan'){if(a.click&&!a.moved&&(SEL||M)){SEL=null;M=null;update()}return}
 if(a.k==='create'){const o=a.o;let bad=false;if(a.t==='room'){bad=o.w<1||o.h<1;if(!bad)o.label='Room '+S.rooms.length}else bad=wlen(o)<.5;
-if(bad){const arr=S[ARR[a.t]];const i=arr.indexOf(o);if(i>=0)arr.splice(i,1);SEL=null}else{UND.push(a.before);RED.length=0;tab('props');if(a.t==='room')toast('Room drawn. Set its type and name in Properties.')}update();return}
+if(bad){const arr=S[ARR[a.t]];const i=arr.indexOf(o);if(i>=0)arr.splice(i,1);SEL=null}else{UND.push(a.before);RED.length=0;tab('props');if(a.t==='room')toast('Room drawn. Set its type and name in Properties.');if(a.arc)toast('Curved wall drawn. Drag the white diamond to change the curve, or type the bow depth.')}update();return}
 if(a.k==='measure'){update();return}
 if(a.k==='erase'){const w=a.w,L=wlen(w),t0=Math.min(a.t0,a.t1),t1=Math.max(a.t0,a.t1),i=S.walls.indexOf(w);if(i<0){update();return}
-if((t1-t0)*L<.3){S.walls.splice(i,1);toast('Wall deleted')}else{const parts=[];if(t0*L>.2)parts.push(subW(w,0,t0));if((1-t1)*L>.2)parts.push(subW(w,t1,1));S.walls.splice(i,1,...parts);toast(fmtL((t1-t0)*L)+' of wall removed')}
+if((t1-t0)*L<.3){const r=refOf(w),d=r.one?t0*L:(1-t0)*L,wd=Math.min(3,L);SEL={t:'wall',id:w.id};CUT={id:w.id,s:Math.max(0,Math.min(L-wd,snap(d-wd/2))),w:wd,show:true};tab('props');update();const f=$('pr-cs');if(f){f.focus();f.select()}toast('Type where the opening starts and how wide it is, then tap Remove this part.');return}
+const pr=cutWall(w,t0,t1);toast(fmtL((t1-t0)*L)+' of wall removed. Undo puts it back.');if(pr&&pr[0])SEL={t:'wall',id:pr[0].id}
 if(SEL&&SEL.t==='wall'&&!obj(SEL))SEL=null;UND.push(a.before);RED.length=0;update();return}
 if(a.changed&&a.before!==snapState()){UND.push(a.before);RED.length=0}update()}
 svg.addEventListener('pointerup',endPtr);svg.addEventListener('pointercancel',endPtr);
@@ -709,7 +717,7 @@ if(k==='Escape'){SEL=null;M=null;setTool('select');update();return}
 const st=e.shiftKey?1:(S.snap||.25);
 if(k.startsWith('Arrow')&&SEL){e.preventDefault();nudge(k==='ArrowLeft'?-st:k==='ArrowRight'?st:0,k==='ArrowUp'?-st:k==='ArrowDown'?st:0);return}
 if(k==='r'||k==='R'){rotSel(e.shiftKey?15:90);return}
-const tl={v:'select',h:'pan',q:'room',w:'wall',d:'dim',m:'measure',t:'text',e:'erase'}[k.toLowerCase()];if(tl){setTool(tl);return}
+const tl={v:'select',h:'pan',q:'room',w:'wall',d:'dim',m:'measure',t:'text',e:'erase',c:'arc'}[k.toLowerCase()];if(tl){setTool(tl);return}
 if(k==='+'||k==='=')zoomAt(CAM.z*1.25);if(k==='-'||k==='_')zoomAt(CAM.z/1.25);if(k==='0')fit()});
 addEventListener('keyup',e=>{if(e.key===' ')SPACE=false});
 
@@ -751,6 +759,10 @@ bindTxt('pr-name',v=>o.label=v);bindLen('pr-w',v=>o.w=Math.max(.1,v));bindLen('p
 $('pr-rot').onchange=ev=>{push();o.rot=((Math.round(+ev.target.value||0)%360)+360)%360;update()};$('pr-r90').onclick=()=>rotSel(90);$('pr-r15').onclick=()=>rotSel(15);$('pr-flip').onclick=()=>{push();o.flip=!o.flip;update()}}
 else if(SEL.t==='wall'){const a=Math.round(Math.atan2(o.y2-o.y1,o.x2-o.x1)*180/Math.PI);
 h=`<h2>Wall</h2><div class="g2">${inp('pr-len','Length',lenIn(wlen(o)))}<label>Thickness<select id="pr-t">${[[.375,'4.5 in (115 mm)'],[.5,'6 in (150 mm)'],[.75,'9 in (230 mm)'],[1,'12 in (300 mm)']].map(([v,l])=>`<option value="${v}"${Math.abs(o.t-v)<1e-3?' selected':''}>${l}</option>`).join('')}</select></label></div>
+<h2>Remove part of this wall</h2>${(()=>{if(!CUT||CUT.id!==o.id){const L=wlen(o),wd=Math.min(3,L);CUT={id:o.id,s:snap(Math.max(0,(L-wd)/2)),w:wd,show:false}}return''})()}
+<div class="g2">${inp('pr-cs','Start, from the '+refOf(o).name,lenIn(CUT.s))}${inp('pr-cw','Width to remove',lenIn(CUT.w))}</div>
+<div class="row"><button type="button" class="pri" id="pr-cut">Remove this part</button><button type="button" id="pr-show">${CUT.show?'Hide':'Show'} on plan</button></div>
+<p class="hint">The red part on the plan is what goes. Typical openings: door 3\u2032, main door 3\u20326\u2033, passage 4\u2032, sliding door 6\u2032. The rest of the wall stays.</p>
 <h2>Curve</h2><div class="g2">${inp('pr-bg','Bow depth (0 = straight)',lenIn(Math.abs(o.bulge||0)))}<label>&nbsp;<button type="button" id="pr-flipc">Bend other way</button></label></div>
 <div class="row"><button type="button" id="pr-str">Straight</button><button type="button" id="pr-half">Half circle</button><button type="button" id="pr-qtr">Gentle curve</button></div>
 <p class="hint">${arcOf(o)?`Curved wall: radius ${fmtL(arcOf(o).r)}, chord ${fmtL(Math.hypot(o.x2-o.x1,o.y2-o.y1))}. `:''}Angle ${a}\u00b0. Drag the round ends to move them and the white diamond in the middle to bend the wall. Ends snap onto other walls and room corners.</p>
@@ -759,6 +771,10 @@ bindLen('pr-len',v=>{const L=wlen(o)||1,f=v/L;o.x2=o.x1+(o.x2-o.x1)*f;o.y2=o.y1+
 bindLen('pr-bg',v=>{o.bulge=(Math.sign(o.bulge||0)||1)*Math.max(0,v)});const ch=()=>Math.hypot(o.x2-o.x1,o.y2-o.y1);
 $('pr-flipc').onclick=()=>{push();o.bulge=-(o.bulge||0);update()};$('pr-str').onclick=()=>{push();o.bulge=0;update()};
 $('pr-half').onclick=()=>{push();o.bulge=(Math.sign(o.bulge||0)||1)*ch()/2;update()};$('pr-qtr').onclick=()=>{push();o.bulge=(Math.sign(o.bulge||0)||1)*ch()*.15;update()};
+const cs=(id,key)=>{const el=$(id);el.onfocus=()=>{CUT.show=true;render()};el.onchange=()=>{const v=parseL(el.value);if(isNaN(v)||v<0){panel();return}CUT[key]=v;CUT.show=true;render()}};cs('pr-cs','s');cs('pr-cw','w');
+$('pr-show').onclick=()=>{CUT.show=!CUT.show;update()};
+$('pr-cut').onclick=()=>{const vs=parseL($('pr-cs').value),vw=parseL($('pr-cw').value);if(!isNaN(vs))CUT.s=vs;if(!isNaN(vw))CUT.w=vw;const L=wlen(o);if(CUT.w<=0||CUT.s>=L){toast('That part is outside this wall ('+fmtL(L)+' long).');return}
+push();const[a,b]=cutTs(o,CUT.s,CUT.w),pr=cutWall(o,a,b);const gone=(b-a)*L;CUT=null;SEL=pr&&pr[0]?{t:'wall',id:pr[0].id}:null;update();toast(fmtL(gone)+' removed. Undo puts it back.')};
 $('pr-split').onclick=()=>{push();const i=S.walls.indexOf(o),a1=subW(o,0,.5),a2=subW(o,.5,1);S.walls.splice(i,1,a1,a2);SEL={t:'wall',id:a1.id};update();toast('Wall split into two pieces')};$('pr-t').onchange=ev=>{push();o.t=+ev.target.value;update()}}
 else if(SEL.t==='dim'){h=`<h2>Dimension</h2><p class="hint">Measures <b>${fmtL(wlen(o))}</b>.</p><div class="g2">${inp('pr-off','Distance from the points',lenIn(o.off))}<label>&nbsp;<button type="button" id="pr-sw">Other side</button></label></div>${common}`;box.innerHTML=h;
 bindLen('pr-off',v=>o.off=v);$('pr-sw').onclick=()=>{push();o.off=-o.off;update()}}

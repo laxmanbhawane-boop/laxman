@@ -50,6 +50,10 @@ svg#plan.pan{cursor:grab}svg#plan.draw{cursor:crosshair}
 .sbar div{height:6px;border:2px solid var(--ink);border-top:0}
 .zoombox{position:absolute;right:10px;bottom:10px;display:flex;gap:4px}
 .zoombox button{min-height:40px;min-width:40px;padding:0 8px;background:var(--paper)}
+.cmd{margin-top:8px;border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:6px 8px}
+#cmdlog{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--soft);max-height:4.4em;overflow:auto;white-space:pre-wrap}
+.cmdrow{display:flex;gap:6px;align-items:center}.cmdrow label{font-weight:600;font-size:14px;white-space:nowrap;color:var(--kum)}
+#cmd{font:15px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:40px}.cmdrow button{min-height:40px;flex:none}
 .status{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;color:var(--soft);padding:6px 2px}
 .status b{color:var(--ink);font-weight:600}
 aside{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px 14px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
@@ -153,6 +157,7 @@ footer{color:var(--soft);font-size:14px}
 <div class="v3msg" id="v3msg">Loading 3D…</div></div>
 <div class="toast" id="toast" role="status"></div>
 </div>
+<div class="cmd"><div id="cmdlog" aria-live="polite"></div><div class="cmdrow"><label for="cmd" id="cmdp">Command</label><input id="cmd" type="text" autocomplete="off" spellcheck="false" placeholder="Type WALL, ROOM, PIPE, DIM… or a length like 12'6&quot; while drawing"><button type="button" id="ortho" title="Ortho: draw only at 0, 90, 180 and 270 degrees">Ortho</button></div></div>
 <div class="status" id="status"></div>
 </div>
 
@@ -242,6 +247,8 @@ footer{color:var(--soft);font-size:14px}
 <dt>Ctrl+C, V, D</dt><dd>Copy, paste, duplicate</dd>
 <dt>Ctrl+Z, Y</dt><dd>Undo, redo</dd>
 <dt>Del, Esc</dt><dd>Delete, deselect</dd>
+<dt>/ or digits</dt><dd>Jump to the command line; Enter runs it</dd>
+<dt>Enter, C</dt><dd>Finish or close joined walls</dd>
 <dt>Alt while drawing</dt><dd>Free angle for walls</dd>
 </dl>
 </div>
@@ -639,7 +646,45 @@ const px=g[0]+dx*t,py=g[1]+dy*t,d=Math.hypot(o.x-px,o.y-py);if(d<bd){bd=d;best={
 if(!best){o.host=false;return}const a=((best.ang%360)+360)%360,b=(a+180)%360,cur=q.rot||0,df=v=>Math.abs(((v-cur+540)%360)-180);
 o.x=best.px;o.y=best.py;o.rot=Math.round(df(a)<=df(b)?a:b);o.h=Math.max(.3,best.t+.04);o.host=true}
 // snap a wall end onto the nearest wall end or room corner
-let SNAPPT=null;
+let SNAPPT=null,CH=null;
+const CHAIN=['wall','arc','line','dim','room','measure'];
+function cmdLog(m){const el=$('cmdlog');el.textContent=(el.textContent?el.textContent+'\n':'')+m;el.textContent=el.textContent.split('\n').slice(-30).join('\n');el.scrollTop=el.scrollHeight}
+function cmdPrompt(){const el=$('cmdp');if(!el)return;el.textContent=!CH?(CHAIN.includes(TOOL)?'Start point':'Command'):CH.tool==='room'?'Opposite corner':(CH.tool==='dim'||CH.tool==='measure')?'Second point':'Next point';
+$('cmd').placeholder=!CH?(CHAIN.includes(TOOL)?'Click a start point, or type X,Y as in the cursor readout':'Type WALL, ROOM, PIPE, DIM, ERASE, UNDO, FIT, HELP\u2026'):CH.tool==='room'?"Click, or type the inside size like 12'6x10'":"Click, type a length like 12'6\", @12'6\"<90 or @5',-3'.  C closes, Enter ends"}
+function chainPt(p,e){const os=endSnap(p.x,p.y,null);if(SNAPPT)return{x:os.x,y:os.y};if(!CH||CH.tool==='room')return{x:snap(p.x),y:snap(p.y)};return angSnap(CH.last.x,CH.last.y,p.x,p.y,e&&e.altKey)}
+const angOf=(a,b)=>{let d=Math.atan2(-(b.y-a.y),b.x-a.x)*180/Math.PI;if(d<0)d+=360;return Math.round(d*100)/100};
+function startChain(pt){CH={tool:TOOL,start:{...pt},last:{...pt},cur:{...pt},n:0};cmdLog(`${TOOL==='room'?'Corner':'Start'} at ${fmtL(pt.x)}, ${fmtL(pt.y)}`);cmdPrompt();render()}
+function endChain(msg){if(!CH)return;if(msg!==false)cmdLog(CH.n?`Done: ${CH.n} piece${CH.n>1?'s':''}`:'Cancelled');CH=null;SNAPPT=null;cmdPrompt();update()}
+function chainSeg(q){const a=CH.last,t=CH.tool,L=Math.hypot(q.x-a.x,q.y-a.y);
+if(t==='room'){const s0=CH.start,x=Math.min(s0.x,q.x),y=Math.min(s0.y,q.y),w=Math.abs(q.x-s0.x),h=Math.abs(q.y-s0.y);if(w<.1||h<.1){cmdLog('A room needs a width and a length');return}push();const r={id:nid('r'),type:'living',label:'Room '+(S.rooms.length+1),x,y,w,h};S.rooms.push(r);SEL={t:'room',id:r.id};cmdLog(`Room ${fmtL(w)} \u00d7 ${fmtL(h)} inside`);CH=null;tab('props');cmdPrompt();update();return}
+if(L<.005){cmdLog('Same point: give a length or another point');return}
+if(t==='measure'){M={x1:a.x,y1:a.y,x2:q.x,y2:q.y};cmdLog(`Distance ${fmtL(L)} at ${angOf(a,q)}\u00b0`);CH=null;cmdPrompt();update();return}
+push();if(t==='dim'){const d={id:nid('d'),x1:a.x,y1:a.y,x2:q.x,y2:q.y,off:1.5};S.dims.push(d);SEL={t:'dim',id:d.id};cmdLog(`Dimension ${fmtL(L)}`);CH=null;cmdPrompt();update();return}
+if(t==='line'){const l={id:nid('l'),x1:a.x,y1:a.y,x2:q.x,y2:q.y,kind:S.lkind||'elec'};S.lines.push(l);SEL={t:'line',id:l.id}}
+else{const w={id:nid('w'),x1:a.x,y1:a.y,x2:q.x,y2:q.y,t:S.wt,type:S.wtype||'brick9',bulge:t==='arc'?Math.round(L*.25*1e6)/1e6:0};S.walls.push(w);SEL={t:'wall',id:w.id}}
+cmdLog(`${t==='line'?'Run':'Wall'} ${fmtL(L)} at ${angOf(a,q)}\u00b0`);CH.last={...q};CH.cur={...q};CH.n++;update()}
+// read a typed point: @len<ang, @dx,dy (y up), x,y (as the cursor readout), or a bare length along the pointer
+function typedPt(str){const s0=str.trim(),rel=s0.startsWith('@'),s1=rel?s0.slice(1):s0,base=CH?CH.last:null;
+let m=s1.match(/^(.+?)\s*<\s*(-?\d+(?:\.\d+)?)\s*$/);if(m){const L=parseL(m[1]),a=+m[2]*Math.PI/180;if(isNaN(L)||!base)return null;return{x:base.x+Math.cos(a)*L,y:base.y-Math.sin(a)*L}}
+const parts=s1.split(/\s*[,;]\s*/);if(parts.length===2){const X=parseL(parts[0]),Y=parseL(parts[1]);if(isNaN(X)||isNaN(Y))return null;if(rel){if(!base)return null;return{x:base.x+X,y:base.y-Y}}return{x:X,y:Y}}
+const L=parseL(s1);if(isNaN(L)||!base)return null;let ux=1,uy=0;const c=CH.cur,dx=c.x-base.x,dy=c.y-base.y,d=Math.hypot(dx,dy);if(d>1e-6){ux=dx/d;uy=dy/d}return{x:base.x+ux*L,y:base.y+uy*L}}
+function runCmd(raw){const s0=raw.trim(),U=s0.toUpperCase();if(!s0){if(CH)endChain();return}cmdLog('> '+s0);
+const go=t=>{setTool(t);cmdPrompt();cmdLog(CHAIN.includes(t)?'Click a start point, or type X,Y':'Ready')};
+const C={WALL:'wall',W:'wall',ARC:'arc',A:'arc',PIPE:'line',WIRE:'line',LINE:'line',L:'line',ROOM:'room',REC:'room',RECTANG:'room',DIM:'dim',D:'dim',MEASURE:'measure',DIST:'measure',DI:'measure',TEXT:'text',T:'text',ERASE:'erase',E:'erase',SELECT:'select',V:'select',PAN:'pan',P:'pan'};
+if(C[U]){go(C[U]);return}
+if(U==='U'||U==='UNDO'){undo();cmdLog('Undone');return}if(U==='REDO'){redo();cmdLog('Redone');return}
+if(U==='Z'||U==='ZOOM'||U==='FIT'||U==='ZE'){fit();return}
+if(U==='ORTHO'){S.ortho=!S.ortho;$('ortho').classList.toggle('on',!!S.ortho);cmdLog('Ortho '+(S.ortho?'on':'off'));return}
+if(U==='3D'){setView('3d');return}if(U==='2D'){setView('2d');return}if(U==='CHECK'||U==='AUDIT'||U==='OVERKILL'){showAudit();return}
+if(U.startsWith('SNAP')){const v=s0.slice(4).trim();if(/^off$/i.test(v)){S.snap=0;cmdLog('Grid snap off (object snap still on)')}else{const x=parseL(v);if(isNaN(x)||x<=0){cmdLog('Say SNAP 1mm, SNAP 1in, SNAP 6in or SNAP OFF');return}S.snap=x;cmdLog('Grid snap '+fmtL(x))}update();return}
+if(U==='C'||U==='CLOSE'){if(CH&&CH.n>=2&&CH.tool!=='room'){chainSeg({...CH.start});endChain()}else cmdLog('Close needs at least two pieces');return}
+if(U==='HELP'||U==='?'){cmdLog("Tools: WALL, ARC, PIPE, ROOM, DIM, MEASURE, TEXT, ERASE, SELECT, PAN.  Edit: UNDO, REDO, CHECK.  View: FIT, 2D, 3D.  Settings: ORTHO, SNAP 1mm.\nWhile drawing: 12'6\" (along the pointer), @12'6\"<90 (angle: 0 right, 90 up), @5',-3' (x right, y up), 10',20' (as the cursor readout), 12'6x10' (room inside size). C closes, Enter ends, Esc cancels.");return}
+if(!CHAIN.includes(TOOL)){cmdLog('Unknown command. Type HELP for the list.');return}
+if(TOOL==='room'&&CH){const m=s0.replace(/^@/,'').match(/^(.+?)\s*[x\u00d7*,]\s*(.+)$/i);if(m){const W=parseL(m[1]),H=parseL(m[2]);if(!isNaN(W)&&!isNaN(H)&&W>0&&H>0){const s1=CH.start,c=CH.cur,sx=c.x<s1.x?-1:1,sy=c.y<s1.y?-1:1;chainSeg({x:s1.x+sx*W,y:s1.y+sy*H});return}}}
+const pt=typedPt(s0);if(!pt){cmdLog(CH?"Could not read that. Try 12'6\", @12'6\"<90 or @5',-3'":"Type the start point as X,Y, or click on the plan");return}
+if(!CH){startChain(pt);return}chainSeg(pt)}
+$('cmd').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const v=$('cmd').value;$('cmd').value='';runCmd(v)}else if(e.key==='Escape'){e.preventDefault();$('cmd').value='';if(CH)endChain();$('cmd').blur()}});
+$('ortho').onclick=()=>{S.ortho=!S.ortho;$('ortho').classList.toggle('on',!!S.ortho);cmdLog('Ortho '+(S.ortho?'on':'off'));save()};
 function endSnap(x,y,skip){const z=CAM.z,tolP=12/z,tolL=9/z;let best=null,bd=1e9;const P=(a,b,kind,tol)=>{const d=Math.hypot(a-x,b-y),eff=d-(kind==='End'||kind.includes('corner')?3/z:0);if(d<tol&&eff<bd){bd=eff;best={x:a,y:b,kind}}};
 for(const w of S.walls){if(w===skip)continue;P(w.x1,w.y1,'End',tolP);P(w.x2,w.y2,'End',tolP);const m=wmid(w);P(m[0],m[1],'Middle',tolP*.8)}
 for(const l of S.lines||[]){if(l===skip)continue;P(l.x1,l.y1,'End',tolP);P(l.x2,l.y2,'End',tolP)}
@@ -755,7 +800,7 @@ h+=`<g data-k="mark:${it.id}" transform="translate(${it.x} ${it.y})" style="curs
 return h}
 
 // selection, handles and live measuring
-function overlay(k){if(!SEL&&!M&&!(act&&act.k==='erase')&&!SNAPPT)return'';const o0=()=>obj(SEL);let gd='';if(act&&act.G){const vb=vbox();if(act.G.x!=null)gd+=`<line x1="${act.G.x}" y1="${vb.y}" x2="${act.G.x}" y2="${vb.y+vb.h}" stroke="#e91e63" stroke-width="${1.2/k}" stroke-dasharray="${6/k} ${4/k}" pointer-events="none"/>`;if(act.G.y!=null)gd+=`<line x1="${vb.x}" y1="${act.G.y}" x2="${vb.x+vb.w}" y2="${act.G.y}" stroke="#e91e63" stroke-width="${1.2/k}" stroke-dasharray="${6/k} ${4/k}" pointer-events="none"/>`}const fz=px=>px/k,H=(id,x,y,shp)=>shp==='c'?`<circle data-k="h:${id}" cx="${x}" cy="${y}" r="${fz(8)}" fill="var(--kum)" stroke="#fff" stroke-width="${2/k}"/>`:`<rect data-k="h:${id}" x="${x-fz(7)}" y="${y-fz(7)}" width="${fz(14)}" height="${fz(14)}" fill="var(--kum)" stroke="#fff" stroke-width="${2/k}"/>`;
+function overlay(k){if(!SEL&&!M&&!(act&&act.k==='erase')&&!SNAPPT&&!CH)return'';const o0=()=>obj(SEL);let gd='';if(act&&act.G){const vb=vbox();if(act.G.x!=null)gd+=`<line x1="${act.G.x}" y1="${vb.y}" x2="${act.G.x}" y2="${vb.y+vb.h}" stroke="#e91e63" stroke-width="${1.2/k}" stroke-dasharray="${6/k} ${4/k}" pointer-events="none"/>`;if(act.G.y!=null)gd+=`<line x1="${vb.x}" y1="${act.G.y}" x2="${vb.x+vb.w}" y2="${act.G.y}" stroke="#e91e63" stroke-width="${1.2/k}" stroke-dasharray="${6/k} ${4/k}" pointer-events="none"/>`}const fz=px=>px/k,H=(id,x,y,shp)=>shp==='c'?`<circle data-k="h:${id}" cx="${x}" cy="${y}" r="${fz(8)}" fill="var(--kum)" stroke="#fff" stroke-width="${2/k}"/>`:`<rect data-k="h:${id}" x="${x-fz(7)}" y="${y-fz(7)}" width="${fz(14)}" height="${fz(14)}" fill="var(--kum)" stroke="#fff" stroke-width="${2/k}"/>`;
 let h='';const o=SEL&&obj(SEL),dash=`fill="none" stroke="var(--kum)" stroke-width="${2/k}" stroke-dasharray="${6/k} ${4/k}" pointer-events="none"`;
 if(o&&SEL.t==='room'){h+=`<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" ${dash}/>`;if(!o.lock)[['nw',0,0],['n',.5,0],['ne',1,0],['e',1,.5],['se',1,1],['s',.5,1],['sw',0,1],['w',0,.5]].forEach(([n,a,b])=>h+=H(n,o.x+a*o.w,o.y+b*o.h))}
 if(o&&(SEL.t==='wall'||SEL.t==='dim'||SEL.t==='line')){const wm=wmid(o);if(SEL.t==='wall')h+=`<path d="${wpath(o)}" fill="none" stroke="var(--kum)" stroke-width="${2/k}" pointer-events="none"/>`+(o.lock?'':`<rect data-k="h:bg" x="${wm[0]-fz(7)}" y="${wm[1]-fz(7)}" width="${fz(14)}" height="${fz(14)}" transform="rotate(45 ${wm[0]} ${wm[1]})" fill="#fff" stroke="var(--kum)" stroke-width="${2.5/k}"/>`)+`<text x="${wm[0]}" y="${wm[1]-fz(14)}" text-anchor="middle" font-size="${fz(12)}" font-weight="700" fill="var(--kum)" stroke="var(--paper)" stroke-width="${3/k}" paint-order="stroke" pointer-events="none">${fmtL(wlen(o))}</text>`;if(!o.lock)h+=H('p1',o.x1,o.y1,'c')+H('p2',o.x2,o.y2,'c')}
@@ -765,7 +810,11 @@ if(o&&SEL.t==='text'){const w=o.t.length*o.s*.55;h+=`<rect x="${o.x-fz(3)}" y="$
 if(o&&SEL.t==='photo'){h+=`<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" ${dash}/>`;if(!o.lock)h+=H('ph',o.x+o.w,o.y+o.h)}
 if(act&&act.k==='erase'&&Math.abs(act.t1-act.t0)>.001){const w=act.w,a=Math.min(act.t0,act.t1),b=Math.max(act.t0,act.t1),sw=subW(w,a,b);uid--;h+=`<path d="${wpath(sw)}" fill="none" stroke="#e53935" stroke-width="${Math.max(w.t,6/k)}" stroke-opacity=".75" pointer-events="none"/><text x="${wmid(sw)[0]}" y="${wmid(sw)[1]-fz(14)}" text-anchor="middle" font-size="${fz(13)}" font-weight="700" fill="#e53935" stroke="var(--paper)" stroke-width="${3/k}" paint-order="stroke" pointer-events="none">Remove ${fmtL(wlen(sw))}, starting ${fmtL(Math.max(0,(refOf(w).one?a*wlen(w):(1-b)*wlen(w))-endOff(w,refOf(w).one?0:1)))} from the inside corner (${refOf(w).name})</text>`}
 if(CUT&&CUT.show&&SEL&&SEL.t==='wall'&&SEL.id===CUT.id&&o0()){const w=o0(),[a,b]=cutTs(w,CUT.s,CUT.w);if(b>a){const sw=subW(w,a,b);uid--;h+=`<path d="${wpath(sw)}" fill="none" stroke="#e53935" stroke-width="${Math.max(w.t,6/k)}" stroke-opacity=".8" pointer-events="none"/>`}}
-h+=gd;if(SNAPPT&&act&&(act.k==='create'||act.k==='handle')){const q=SNAPPT,r0=fz(6);h+=`<g pointer-events="none"><rect x="${q.x-r0}" y="${q.y-r0}" width="${2*r0}" height="${2*r0}" fill="none" stroke="#00a152" stroke-width="${2/k}"/><text x="${q.x+fz(9)}" y="${q.y-fz(9)}" font-size="${fz(11)}" font-weight="700" fill="#00a152" stroke="#fff" stroke-width="${3/k}" paint-order="stroke">${q.kind}</text></g>`}
+h+=gd;if(CH&&CH.cur){const a=CH.tool==='room'?CH.start:CH.last,c=CH.cur,col='#e65100',sw=2/k,L2=Math.hypot(c.x-a.x,c.y-a.y);
+if(CH.tool==='room'){const x=Math.min(a.x,c.x),y=Math.min(a.y,c.y),w=Math.abs(c.x-a.x),hh=Math.abs(c.y-a.y);h+=`<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="${col}" fill-opacity=".06" stroke="${col}" stroke-width="${sw}" stroke-dasharray="${6/k} ${4/k}" pointer-events="none"/><text x="${c.x+fz(12)}" y="${c.y+fz(18)}" font-size="${fz(13)}" font-weight="700" fill="${col}" stroke="#fff" stroke-width="${3/k}" paint-order="stroke" pointer-events="none">${fmtL(w)} \u00d7 ${fmtL(hh)} inside</text>`}
+else h+=`<g pointer-events="none"><line x1="${a.x}" y1="${a.y}" x2="${c.x}" y2="${c.y}" stroke="${col}" stroke-width="${CH.tool==='wall'||CH.tool==='arc'?Math.max(S.wt,sw):sw}" stroke-opacity="${CH.tool==='wall'||CH.tool==='arc'?.35:1}" stroke-dasharray="${CH.tool==='wall'||CH.tool==='arc'?'none':`${6/k} ${4/k}`}"/><circle cx="${a.x}" cy="${a.y}" r="${fz(4)}" fill="${col}"/><text x="${c.x+fz(12)}" y="${c.y+fz(18)}" font-size="${fz(13)}" font-weight="700" fill="${col}" stroke="#fff" stroke-width="${3/k}" paint-order="stroke">${fmtL(L2)} &lt; ${angOf(a,c)}\u00b0</text></g>`;
+if(SNAPPT){const q=SNAPPT,r0=fz(6);h+=`<g pointer-events="none"><rect x="${q.x-r0}" y="${q.y-r0}" width="${2*r0}" height="${2*r0}" fill="none" stroke="#00a152" stroke-width="${2/k}"/><text x="${q.x+fz(9)}" y="${q.y-fz(9)}" font-size="${fz(11)}" font-weight="700" fill="#00a152" stroke="#fff" stroke-width="${3/k}" paint-order="stroke">${q.kind}</text></g>`}}
+if(SNAPPT&&act&&(act.k==='create'||act.k==='handle')){const q=SNAPPT,r0=fz(6);h+=`<g pointer-events="none"><rect x="${q.x-r0}" y="${q.y-r0}" width="${2*r0}" height="${2*r0}" fill="none" stroke="#00a152" stroke-width="${2/k}"/><text x="${q.x+fz(9)}" y="${q.y-fz(9)}" font-size="${fz(11)}" font-weight="700" fill="#00a152" stroke="#fff" stroke-width="${3/k}" paint-order="stroke">${q.kind}</text></g>`}
 if(M){const L2=Math.hypot(M.x2-M.x1,M.y2-M.y1);h+=`<g pointer-events="none"><line x1="${M.x1}" y1="${M.y1}" x2="${M.x2}" y2="${M.y2}" stroke="var(--kum)" stroke-width="${2/k}" stroke-dasharray="${6/k} ${4/k}"/><circle cx="${M.x1}" cy="${M.y1}" r="${fz(4)}" fill="var(--kum)"/><circle cx="${M.x2}" cy="${M.y2}" r="${fz(4)}" fill="var(--kum)"/><text x="${(M.x1+M.x2)/2}" y="${(M.y1+M.y2)/2-fz(10)}" text-anchor="middle" font-size="${fz(14)}" font-weight="700" fill="var(--kum)" stroke="var(--paper)" stroke-width="${4/k}" paint-order="stroke">${fmtL(L2)}</text></g>`}
 return h}
 
@@ -784,7 +833,7 @@ if(o&&SEL.t==='room'){const z=sizes(o);s+=`<span>${esc(o.label)} inside <b>${fmt
 if(o&&SEL.t==='furn')s+=`<span>${esc(o.label||FT[o.k].l)} <b>${fmtL(o.w)} \u00d7 ${fmtL(o.h)}, ${o.rot||0}\u00b0</b></span>`;
 if(o&&(SEL.t==='wall'||SEL.t==='dim'||SEL.t==='line'))s+=`<span>Length <b>${fmtL(wlen(o))}</b></span>`;
 if(M)s+=`<span>Measured <b>${fmtL(Math.hypot(M.x2-M.x1,M.y2-M.y1))}</b></span>`;
-const tips={select:'Drag to move. Doors and windows snap into walls (hold Alt to place freely). Drag empty space to pan. Pinch or wheel to zoom.',pan:'Drag to move around the drawing.',room:'Drag a rectangle to draw a room.',wall:'Drag from one end of the wall to the other. Hold Alt for any angle.',dim:'Drag between two points to add a dimension.',measure:'Drag between two points to measure.',text:'Tap where the note should go.',erase:'Drag along a wall to cut out exactly that part, or tap a wall to type the opening size. Tapping furniture or notes deletes them.',line:'Drag from point to point to run a pipe or wire; pick its type next to the tool. Ends snap to walls and other runs.',arc:'Drag from one end of the curved wall to the other, then drag the white diamond to set the curve.'};
+const tips={select:'Drag to move. Doors and windows snap into walls (hold Alt to place freely). Drag empty space to pan. Pinch or wheel to zoom.',pan:'Drag to move around the drawing.',room:'Drag a rectangle to draw a room.',wall:'Click point to point to draw joined walls, or drag one wall. Type lengths in the command line. Enter ends, C closes, Alt for any angle.',dim:'Drag between two points to add a dimension.',measure:'Drag between two points to measure.',text:'Tap where the note should go.',erase:'Drag along a wall to cut out exactly that part, or tap a wall to type the opening size. Tapping furniture or notes deletes them.',line:'Drag from point to point to run a pipe or wire; pick its type next to the tool. Ends snap to walls and other runs.',arc:'Drag from one end of the curved wall to the other, then drag the white diamond to set the curve.'};
 s+=`<span>${tips[TOOL]}</span>`;$('status').innerHTML=s}
 
 // ---------- history ----------
@@ -801,7 +850,7 @@ clearTimeout(rT);rT=setTimeout(()=>{report();qty();boq();save()},act?400:30)}
 // ---------- pointer ----------
 const ptrs=new Map();let SPACE=false;
 function toW(e){const r=svg.getBoundingClientRect();return{x:CAM.x+(e.clientX-r.left-r.width/2)/CAM.z,y:CAM.y+(e.clientY-r.top-r.height/2)/CAM.z}}
-function angSnap(x0,y0,x,y,free){if(free)return{x:snap(x),y:snap(y)};const dx=x-x0,dy=y-y0,L=Math.hypot(dx,dy),a=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*(Math.PI/4),Ls=S.snap?snap(L):L;return{x:x0+Math.cos(a)*Ls,y:y0+Math.sin(a)*Ls}}
+function angSnap(x0,y0,x,y,free){if(free)return{x:snap(x),y:snap(y)};const st=S.ortho?Math.PI/2:Math.PI/4,dx=x-x0,dy=y-y0,L=Math.hypot(dx,dy),a=Math.round(Math.atan2(dy,dx)/st)*st,Ls=S.snap?snap(L):L;return{x:x0+Math.cos(a)*Ls,y:y0+Math.sin(a)*Ls}}
 svg.addEventListener('pointerdown',e=>{try{svg.setPointerCapture(e.pointerId)}catch(_){}ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
 if(ptrs.size===2){if(act&&act.before&&act.changed){S=JSON.parse(act.before)}if(act&&act.k==='create'){S=JSON.parse(act.before);SEL=null}const[a,b]=[...ptrs.values()];act={k:'pinch',d0:Math.hypot(a.x-b.x,a.y-b.y)||1,z0:CAM.z,c0:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},cam0:{...CAM}};return}
 if(ptrs.size>2)return;
@@ -817,6 +866,7 @@ if(t==='wall'){const w=S.walls.find(o=>o.id===id);if(!w)return;const t0=tOf(w,p)
 if(t==='room'){const r=S.rooms.find(o=>o.id===id);if(r&&!r.nowall){push();const n=convertWalls();SEL=null;update();toast(n?'Room edges are now separate walls. Drag along a wall to cut a part out, or tap a wall to delete it.':'Nothing to change here.');return}
 toast('This room\u2019s walls are separate pieces: drag along a wall to cut it. To delete the room\u2019s floor, tap Delete in Properties.');return}
 if(t==='h'||t==='photo')return;push();SEL={t,id};delSel();return}
+if(CH&&CH.tool===TOOL){chainSeg(chainPt(p,e));SNAPPT=null;return}
 const sp0={x:snap(p.x),y:snap(p.y)},os0=endSnap(p.x,p.y),sp=SNAPPT?{x:os0.x,y:os0.y}:sp0;
 if(TOOL==='room'){const r={id:nid('r'),type:'living',label:'Room',x:sp.x,y:sp.y,w:0,h:0};S.rooms.push(r);act={k:'create',t:'room',o:r,p0:sp,before};SEL={t:'room',id:r.id}}
 else if(TOOL==='wall'||TOOL==='arc'){const w={id:nid('w'),x1:sp.x,y1:sp.y,x2:sp.x,y2:sp.y,t:S.wt,type:S.wtype||'brick9',bulge:0};S.walls.push(w);act={k:'create',t:'wall',arc:TOOL==='arc',o:w,before};SEL={t:'wall',id:w.id}}
@@ -826,7 +876,7 @@ else if(TOOL==='measure'){M={x1:sp.x,y1:sp.y,x2:sp.x,y2:sp.y};act={k:'measure'}}
 else if(TOOL==='text'){push();const t={id:nid('t'),x:sp.x,y:sp.y,t:'Note',s:1};S.texts.push(t);SEL={t:'text',id:t.id};setTool('select');tab('props');update();const i=$('pr-text');if(i){i.focus();i.select()}return}
 update({panel:false})});
 svg.addEventListener('pointermove',e=>{if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});const p=toW(e);CUR=p;
-if(!act){status();return}
+if(!act){if(CH){CH.cur=chainPt(p,e);render()}status();return}
 if(act.k==='pinch'){if(ptrs.size<2)return;const[a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y),c={x:(a.x+b.x)/2,y:(a.y+b.y)/2},r=svg.getBoundingClientRect();
 const z=Math.min(300,Math.max(1.5,act.z0*d/act.d0)),wx=act.cam0.x+(act.c0.x-r.left-r.width/2)/act.z0,wy=act.cam0.y+(act.c0.y-r.top-r.height/2)/act.z0;
 CAM.z=z;CAM.x=wx-(c.x-r.left-r.width/2)/z;CAM.y=wy-(c.y-r.top-r.height/2)/z;render();return}
@@ -847,8 +897,8 @@ update({panel:false})});
 function endPtr(e){SNAPPT=null;if(act&&act.G){act.G=null}ptrs.delete(e.pointerId);if(act&&act.k==='pinch'){if(ptrs.size<2)act=null;return}if(!act)return;const a=act;act=null;
 if(a.k==='pan'){if(a.click&&!a.moved&&(SEL||M)){SEL=null;M=null;update()}return}
 if(a.k==='create'){const o=a.o;let bad=false;if(a.t==='room'){bad=o.w<1||o.h<1;if(!bad)o.label='Room '+S.rooms.length}else bad=wlen(o)<.5;
-if(bad){const arr=S[ARR[a.t]];const i=arr.indexOf(o);if(i>=0)arr.splice(i,1);SEL=null}else{UND.push(a.before);RED.length=0;tab('props');if(a.t==='room')toast('Room drawn. Set its type and name in Properties.');if(a.arc)toast('Curved wall drawn. Drag the white diamond to change the curve, or type the bow depth.')}update();return}
-if(a.k==='measure'){update();return}
+if(bad){const arr=S[ARR[a.t]];const i=arr.indexOf(o);if(i>=0)arr.splice(i,1);SEL=null;if(CHAIN.includes(TOOL)){update();startChain(a.t==='room'?{x:a.p0.x,y:a.p0.y}:{x:o.x1,y:o.y1});return}}else{UND.push(a.before);RED.length=0;tab('props');if(a.t==='room')toast('Room drawn. Set its type and name in Properties.');if(a.arc)toast('Curved wall drawn. Drag the white diamond to change the curve, or type the bow depth.')}update();return}
+if(a.k==='measure'){if(M&&Math.hypot(M.x2-M.x1,M.y2-M.y1)<.05){const st0={x:M.x1,y:M.y1};M=null;update();startChain(st0);return}update();return}
 if(a.k==='erase'){const w=a.w,L=wlen(w),t0=Math.min(a.t0,a.t1),t1=Math.max(a.t0,a.t1),i=S.walls.indexOf(w);if(i<0){update();return}
 if((t1-t0)*L<.3){const r=refOf(w),d=(r.one?t0*L:(1-t0)*L)-endOff(w,r.one?0:1),wd=Math.min(3,L);SEL={t:'wall',id:w.id};CUT={id:w.id,s:Math.max(0,Math.min(L-wd,snap(d-wd/2))),w:wd,show:true};tab('props');update();const f=$('pr-cs');if(f){f.focus();f.select()}toast('Type where the opening starts and how wide it is, then tap Remove this part.');return}
 if(wtOf(w).cls==='structural'){const r=refOf(w);SEL={t:'wall',id:w.id};CUT={id:w.id,s:Math.max(0,(r.one?t0*L:(1-t1)*L)-endOff(w,r.one?0:1)),w:(t1-t0)*L,show:true,arm:false};tab('props');update();toast('This is a structural wall, so nothing was cut. Read the advice in Properties first.');return}
@@ -866,7 +916,7 @@ const roObs=new ResizeObserver(()=>{if(S)render()});roObs.observe(svg);
 
 let tT=0;
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(tT);tT=setTimeout(()=>t.classList.remove('show'),2600)}
-function setTool(t){TOOL=t;document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));if(t!=='measure')M=null;render()}
+function setTool(t){if(CH&&CH.tool!==t)CH=null;TOOL=t;document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));if(t!=='measure')M=null;render()}
 document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
 function tab(n){document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===n)));document.querySelectorAll('.pane').forEach(p=>p.hidden=p.id!=='p-'+n)}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));
@@ -892,10 +942,14 @@ if(c&&(k==='v'||k==='V')&&CLIP){e.preventDefault();push();dup(CLIP.o,CLIP.t);CLI
 if(c&&(k==='d'||k==='D')&&SEL&&SEL.t!=='photo'){e.preventDefault();push();dup(obj(SEL),SEL.t);update();return}
 if(c)return;
 if(k==='Delete'||k==='Backspace'){if(SEL){e.preventDefault();delSel()}return}
-if(k==='Escape'){SEL=null;M=null;setTool('select');update();return}
+if(k==='Escape'){if(CH){endChain();return}SEL=null;M=null;setTool('select');update();return}
+if(k==='Enter'&&CH){e.preventDefault();endChain();return}
+if(CH&&/^[0-9@.\-'"<]$/.test(k)){e.preventDefault();const i=$('cmd');i.focus();i.value+=k;return}
+if(k==='/'){e.preventDefault();$('cmd').focus();return}
 const st=e.shiftKey?1:(S.snap||.25);
 if(k.startsWith('Arrow')&&SEL){e.preventDefault();nudge(k==='ArrowLeft'?-st:k==='ArrowRight'?st:0,k==='ArrowUp'?-st:k==='ArrowDown'?st:0);return}
 if(k==='r'||k==='R'){rotSel(e.shiftKey?15:90);return}
+if(CH&&(k==='c'||k==='C')){runCmd('C');return}
 const tl={v:'select',h:'pan',q:'room',w:'wall',d:'dim',m:'measure',t:'text',e:'erase',c:'arc',l:'line'}[k.toLowerCase()];if(tl){setTool(tl);return}
 if(k==='+'||k==='=')zoomAt(CAM.z*1.25);if(k==='-'||k==='_')zoomAt(CAM.z/1.25);if(k==='0')fit()});
 addEventListener('keyup',e=>{if(e.key===' ')SPACE=false});
@@ -1050,7 +1104,7 @@ $('lz-zones').onchange=e=>{S.lay.zones=e.target.checked?1:0;update()};
 $('marks').onclick=e=>{const k=e.target.dataset?.mk;if(k)addMark(k)};
 
 // ---------- settings and file panes ----------
-function setPane(){$('st-units').value=S.units;$('st-link').checked=S.linkEdges!==0;$('st-mode').value=MODE();$('st-snap').value=String(SNAPS.reduce((bi,v,i)=>Math.abs(v-S.snap)<Math.abs(SNAPS[bi]-S.snap)?i:bi,0));
+function setPane(){$('ortho').classList.toggle('on',!!S.ortho);cmdPrompt();$('st-units').value=S.units;$('st-link').checked=S.linkEdges!==0;$('st-mode').value=MODE();$('st-snap').value=String(SNAPS.reduce((bi,v,i)=>Math.abs(v-S.snap)<Math.abs(SNAPS[bi]-S.snap)?i:bi,0));
 for(const[id,key]of[['st-ceil','ceil'],['st-tile','tile'],['st-wt','wt']])if(document.activeElement!==$(id))$(id).value=lenIn(S[key]);
 if(document.activeElement!==$('st-waste'))$('st-waste').value=S.waste;$('st-wtype').value=S.wtype||'brick9';$('st-paint').value=S.paint||'#f1ece4';
 $('layers').innerHTML=LAYERS.map(([k,l])=>`<label class="chk"><input type="checkbox" data-ly="${k}" ${S.lay[k]?'checked':''}> ${l}</label>`).join('');

@@ -201,6 +201,7 @@ footer{color:var(--soft);font-size:14px}
 <h2>For quantities</h2>
 <div class="g2"><label>Ceiling height<input type="text" id="st-ceil" inputmode="decimal"></label><label>Floor tile size<input type="text" id="st-tile" inputmode="decimal"></label>
 <label>Wastage %<input type="number" id="st-waste" min="0" max="30" step="1"></label><label>New wall thickness<input type="text" id="st-wt" inputmode="decimal"></label></div>
+<div class="f"><label>New wall type<select id="st-wtype"></select></label></div>
 <h2>Layers</h2>
 <div id="layers"></div>
 <h2>Keyboard shortcuts</h2>
@@ -362,7 +363,23 @@ car:{g:'Outdoor and other',l:'Car',s:[6,14],d:'car',c:'#b0bec5',r:[['zone',['NW'
 bike:{g:'Outdoor and other',l:'Two-wheeler',s:[2.5,6],d:'box',c:'#b0bec5',r:[['zone',['NW','SE'],['NE']]],t:'North-west or south-east.'},
 custom:{g:'Outdoor and other',l:'Custom item',s:[3,2],d:'box',c:'#cfd8dc',r:[],t:'Rename it and set any size or colour you need.'}};
 
-const LAYERS=[['grid','Grid'],['photo','Plan photo'],['rooms','Rooms'],['labels','Room names and areas'],['autodims','Room dimensions'],['walls','Walls'],['furn','Furniture and fittings'],['dims','Dimension lines'],['text','Notes'],['zones','Vastu zones'],['marks','Vastu markers']];
+// wall types: thickness in feet, drawing hatch, and how safe it is to cut
+const WT={
+brick9:{l:'Brick wall 9\u2033 (230 mm)',t:.75,h:'brick',c:'#e2a68c',cls:'heavy',cut:'Outer walls and older buildings often carry load on 9\u2033 brick. Any opening needs a lintel and an engineer\u2019s OK.',unit:'brick'},
+brick45:{l:'Brick partition 4.5\u2033 (115 mm)',t:.375,h:'brick',c:'#e8b49c',cls:'light',cut:'A partition in most RCC-frame flats, not load-bearing. It can be cut; add a lintel over the opening and check for hidden wiring and pipes.',unit:'brick'},
+aac6:{l:'AAC block 6\u2033 (150 mm)',t:.5,h:'aac',c:'#ece6d6',cls:'light',cut:'Lightweight block, not load-bearing. Cuts cleanly with a saw; add a lintel above openings.',unit:'aac'},
+aac8:{l:'AAC block 8\u2033 (200 mm)',t:.667,h:'aac',c:'#ece6d6',cls:'light',cut:'Lightweight block, usually not load-bearing. Cuts cleanly; add a lintel above openings.',unit:'aac'},
+rcc:{l:'RCC / concrete (shear wall)',t:.5,h:'rcc',c:'#a8a8a8',cls:'structural',cut:'Structural: it holds up the building. Do not cut or core it without a structural engineer\u2019s design and society approval.',unit:'rcc'},
+stone:{l:'Stone masonry 12\u2033',t:1,h:'stone',c:'#b9ae9c',cls:'heavy',cut:'Heavy and often load-bearing. Get a structural engineer before cutting.',unit:'stone'},
+gyp:{l:'Gypsum / POP drywall',t:.33,h:'gyp',c:'#f6f6f2',cls:'easy',cut:'Light board on a metal frame: easy to cut, move or remove. Use moisture-resistant board in wet areas.',unit:'gyp'},
+wood:{l:'Wooden / board partition',t:.25,h:'wood',c:'#d4a873',cls:'easy',cut:'Easy to cut and rebuild.',unit:'board'},
+glass:{l:'Glass partition',t:.12,h:'glass',c:'#cfe9f7',cls:'easy',cut:'Glass is not cut on site: order a new toughened panel to size.',unit:'glass'}};
+const CLS={structural:['bad','Do not cut'],heavy:['ok','Cut only with care'],light:['good','Can be cut'],easy:['good','Easy to cut']};
+const wtOf=w=>WT[w.type]||(w.t>=.7?WT.brick9:w.t>=.45&&w.t<.6?WT.aac6:WT.brick45);
+const wtKey=w=>WT[w.type]?w.type:(w.t>=.7?'brick9':w.t>=.45&&w.t<.6?'aac6':'brick45');
+function hatchDefs(){const P=(id,bg,inner,sz=.4,rot=45)=>`<pattern id="h-${id}" patternUnits="userSpaceOnUse" width="${sz}" height="${sz}" patternTransform="rotate(${rot})"><rect width="${sz}" height="${sz}" fill="${bg}"/>${inner}</pattern>`;
+return P('brick','#e2a68c','<line x1="0" y1="0" x2="0" y2=".4" stroke="#8d3b2b" stroke-width=".05"/>')+P('aac','#ece6d6','<circle cx=".2" cy=".2" r=".04" fill="#9b927e"/>',.4,0)+P('rcc','#b4b4b4','<circle cx=".1" cy=".12" r=".035" fill="#555"/><path d="M.25 .25l.06 .1h-.12z" fill="#555"/>',.4,0)+P('stone','#c9bfae','<path d="M0 .2H.4M.2 0V.4" stroke="#7a6f5e" stroke-width=".04"/>',.4,30)+P('gyp','#f6f6f2','<line x1="0" y1="0" x2="0" y2=".25" stroke="#bbb" stroke-width=".03"/>',.25,45)+P('wood','#d4a873','<path d="M0 .1Q.1 .05 .2 .1T.4 .1" fill="none" stroke="#8a5a2b" stroke-width=".03"/>',.4,0)+P('glass','#cfe9f7','',.4,0)}
+const LAYERS=[['grid','Grid'],['photo','Plan photo'],['rooms','Rooms'],['labels','Room names and areas'],['autodims','Room dimensions'],['walls','Walls'],['hatch','Wall material hatching'],['furn','Furniture and fittings'],['dims','Dimension lines'],['text','Notes'],['zones','Vastu zones'],['marks','Vastu markers']];
 const SNAPS=[0,1/12,.25,.5,1];
 
 // ---------- state ----------
@@ -375,7 +392,7 @@ const CAM={x:20,y:16,z:18};
 function SAMPLE(){const q=1.5,R=(id,type,label,x,y,w,h)=>({id,type,label,x:x*q,y:y*q,w:w*q,h:h*q});
 const F=(id,k,x,y,w,h,rot)=>({id,k,label:FT[k].l,x:x*q,y:y*q,w,h,rot,flip:false});
 return{v:3,name:'Flat H903',flat:'H903',by:'',addr:'2BHK, main door facing west. Layout to be confirmed on site.',units:'ft',snap:.5,north:0,ceil:10,tile:2,waste:5,wt:.75,
-lay:{grid:1,photo:1,rooms:1,labels:1,autodims:1,walls:1,furn:1,dims:1,text:1,zones:1,marks:1},photo:null,
+lay:{grid:1,photo:1,rooms:1,labels:1,autodims:1,walls:1,hatch:1,furn:1,dims:1,text:1,zones:1,marks:1},photo:null,
 rooms:[R('r1','kitchen','Kitchen',4,2,8,6),R('r2','dining','Dining',12,2,7,6),R('r3','bed','Bedroom 2',19,2,9,8),R('r4','living','Living room',4,8,11,7),R('r5','toilet','Common toilet',22,10,6,4),R('r6','master','Master bedroom',4,15,12,6),R('r7','toilet','Attached bath',16,15,5,6),R('r8','balcony','Balcony',21,14,7,7),R('r9','passage','Passage',15,10,7,5)],
 walls:[],
 furn:[F('f1','sofa3',8,13.9,7,3,180),F('f2','tv',14.4,11.5,6,1.5,90),F('f3','dine4',15.5,5.2,4.5,4.5,0),F('f4','platform',11.33,5,8,2,90),F('f5','stove',11.4,6.6,2.5,1.8,90),F('f6','sink',11.4,3.3,2.5,1.8,90),F('f7','fridge',5,7.1,2.5,2.5,180),F('f8','mandir',18.5,3,2.5,1.5,90),F('f9','dbed',10,18.8,5,6.5,180),F('f10','ward',4.67,18.2,6,2,270),F('f11','locker',6.3,20.3,2,2,180),F('f12','dbed',25.8,6,5,6.5,90),F('f13','ward',19.67,7.5,6,2,270),F('f14','wc',26.8,10.8,1.5,2.3,0),F('f15','wc',20,15.8,1.5,2.3,0),F('f16','shoe',3.3,13.6,3,1.2,270),F('f17','window',24,2,4,.5,0),F('f18','slide',24.5,21,6,.5,180),F('f19','door',17,15,3,.5,180),F('f20','door',21,9,3,.5,90),F('f21','mdoor',4,11.5,3.5,.5,270)],
@@ -457,15 +474,34 @@ if(q){const C=[[r.x+q,r.y,r.x,r.y+q,r.x+q,r.y+q],[r.x+r.w-q,r.y,r.x+r.w,r.y+q,r.
 r.nowall=true}
 const merge=a=>{a.sort((p,q)=>p[0]-q[0]);const m=[];for(const i of a){const l=m[m.length-1];if(l&&i[0]<=l[1]+.01)l[1]=Math.max(l[1],i[1]);else m.push([...i])}return m};
 const minus=(segs,cut)=>{let r=segs;for(const[c0,c1]of cut){const n=[];for(const[a,b]of r){if(c1<=a||c0>=b){n.push([a,b]);continue}if(c0-a>.05)n.push([a,c0]);if(b-c1>.05)n.push([c1,b])}r=n}return r};
-const ex=S.walls.filter(w=>!arcOf(w));const thick=(onOuter)=>onOuter?S.wt:.375;
-for(const y in H){const cut=ex.filter(w=>Math.abs(w.y1-y)<.02&&Math.abs(w.y2-y)<.02).map(w=>[Math.min(w.x1,w.x2),Math.max(w.x1,w.x2)]);for(const[a,b]of minus(merge(H[y]),cut))out.push({id:nid('w'),x1:a,y1:+y,x2:b,y2:+y,t:thick(fb&&(Math.abs(y-fb.y)<.02||Math.abs(y-fb.y-fb.h)<.02)),bulge:0})}
-for(const x in V){const cut=ex.filter(w=>Math.abs(w.x1-x)<.02&&Math.abs(w.x2-x)<.02).map(w=>[Math.min(w.y1,w.y2),Math.max(w.y1,w.y2)]);for(const[a,b]of minus(merge(V[x]),cut))out.push({id:nid('w'),x1:+x,y1:a,x2:+x,y2:b,t:thick(fb&&(Math.abs(x-fb.x)<.02||Math.abs(x-fb.x-fb.w)<.02)),bulge:0})}
+const ex=S.walls.filter(w=>!arcOf(w));const thick=(onOuter)=>onOuter?WT[S.wtype||'brick9'].t:.375;const typ=t=>t>=.7?(S.wtype||'brick9'):'brick45';
+for(const y in H){const cut=ex.filter(w=>Math.abs(w.y1-y)<.02&&Math.abs(w.y2-y)<.02).map(w=>[Math.min(w.x1,w.x2),Math.max(w.x1,w.x2)]);for(const[a,b]of minus(merge(H[y]),cut))out.push({id:nid('w'),x1:a,y1:+y,x2:b,y2:+y,t:thick(fb&&(Math.abs(y-fb.y)<.02||Math.abs(y-fb.y-fb.h)<.02)),bulge:0});for(const w of out)if(!w.type)w.type=typ(w.t)}
+for(const x in V){const cut=ex.filter(w=>Math.abs(w.x1-x)<.02&&Math.abs(w.x2-x)<.02).map(w=>[Math.min(w.y1,w.y2),Math.max(w.y1,w.y2)]);for(const[a,b]of minus(merge(V[x]),cut))out.push({id:nid('w'),x1:+x,y1:a,x2:+x,y2:b,t:thick(fb&&(Math.abs(x-fb.x)<.02||Math.abs(x-fb.x-fb.w)<.02)),bulge:0});for(const w of out)if(!w.type)w.type=typ(w.t)}
 S.walls.push(...out);S.lay.walls=1;return out.length}
 // measured cuts: distances are taken from the left end (or the top end of an upright wall)
 function refOf(w){const hz=Math.abs(w.x2-w.x1)>=Math.abs(w.y2-w.y1),one=hz?w.x1<=w.x2:w.y1<=w.y2;return{one,name:hz?'left end':'top end'}}
 function cutTs(w,start,width){const L=wlen(w),r=refOf(w);let a=Math.max(0,Math.min(L,start)),b=Math.max(0,Math.min(L,start+width));return r.one?[a/L,b/L]:[1-b/L,1-a/L]}
 function cutWall(w,t0,t1){const L=wlen(w),i=S.walls.indexOf(w);if(i<0||(t1-t0)*L<.05)return null;const parts=[];if(t0*L>.05)parts.push(subW(w,0,t0));if((1-t1)*L>.05)parts.push(subW(w,t1,1));S.walls.splice(i,1,...parts);return parts}
 let CUT=null;
+function sideRooms(w,t){const m=ptAt(w,t),a=ptAt(w,Math.max(0,t-.01)),b=ptAt(w,Math.min(1,t+.01)),L=Math.hypot(b[0]-a[0],b[1]-a[1])||1,n=[(b[1]-a[1])/L,-(b[0]-a[0])/L],o=w.t/2+.6;
+return{m,r1:roomAt(m[0]+n[0]*o,m[1]+n[1]*o),r2:roomAt(m[0]-n[0]*o,m[1]-n[1]*o)}}
+function cutAdvice(w,a,b){const out=[],ty=wtOf(w),[cv,cl]=CLS[ty.cls],W=(b-a)*wlen(w),{m,r1,r2}=sideRooms(w,(a+b)/2),fb=flatBox(),outer=!r1||!r2;
+out.push({v:cv,h:`${cl}: ${ty.l}`,t:ty.cut});
+if(W>3&&!['gyp','wood','glass'].includes(ty.h))out.push({v:W>8?'bad':'ok',h:W>8?'Needs a designed beam':'Lintel needed',t:W>8?`The opening is ${fmtL(W)} wide. Over about 8\u2032 a proper RCC or steel beam must be designed by a structural engineer.`:`The opening is ${fmtL(W)} wide: put an RCC or steel lintel over it, resting at least 6\u2033 into the wall on each side.`});
+if(fb){const d=dirIn(fb,m[0],m[1],!outer);
+if(outer){const V={N:['good','Vastu: good place for an opening','North openings bring light and are favoured in Vastu.'],NE:['good','Vastu: best place for an opening','The north-east should be the most open part of the home.'],E:['good','Vastu: good place for an opening','East openings bring morning sun and are favoured.'],SE:['ok','Vastu: acceptable','A south-east opening is fine; keep it moderate.'],NW:['ok','Vastu: acceptable','North-west openings are fine.'],W:['ok','Vastu: keep it modest','Vastu prefers the west side a little heavier, with smaller openings.'],S:['ok','Vastu: keep it small','Vastu prefers fewer and smaller openings on the south.'],SW:['bad','Vastu: avoid opening the south-west','The south-west wall should stay solid and heavy.']}[d];if(V)out.push({v:V[0],h:V[1],t:V[2]});
+out.push({v:'ok',h:'Outside wall',t:'It changes the building\u2019s elevation: needs society and municipal approval, waterproofing, and a chajja (sunshade) over windows.'})}
+else{if(d==='C')out.push({v:'good',h:'Vastu: opens up the centre',t:'An open Brahmasthan (centre) is good in Vastu.'});else if(d==='NE')out.push({v:'good',h:'Vastu: good',t:'Opening up the north-east makes it lighter and more open, which Vastu favours.'});else if(d==='SW')out.push({v:'ok',h:'Vastu: keep the south-west closed',t:'Vastu prefers the south-west part enclosed and private; keep this opening small.'})}}
+const ty1=r1&&r1.type,ty2=r2&&r2.type,pair=(x,y)=>(ty1===x&&ty2===y)||(ty1===y&&ty2===x);
+if(pair('toilet','kitchen'))out.push({v:'bad',h:'Toilet next to kitchen',t:'Avoid a direct opening between a toilet and the kitchen, for hygiene and Vastu.'});
+if(pair('toilet','pooja'))out.push({v:'bad',h:'Toilet next to Devghar',t:'Never open a toilet into the pooja room.'});
+if(pair('toilet','dining'))out.push({v:'bad',h:'Toilet opening into dining',t:'Avoid; move the opening to a passage.'});
+if(pair('kitchen','dining')||pair('living','dining')||pair('living','passage'))out.push({v:'good',h:'Practical: good open plan',t:'Joining these spaces makes them feel bigger and brighter.'});
+if([ty1,ty2].some(t=>t==='toilet'||t==='kitchen'||t==='utility'))out.push({v:'ok',h:'Pipes likely',t:'Water and drain pipes often run in walls next to toilets and kitchens. Find them before cutting.'});
+out.push({v:'ok',h:'Hidden wiring',t:'Switchboards and sockets near this wall mean cables inside it. Switch off the circuit and trace the wires first.'});
+out.push({v:'ok',h:'Rented or society flat?',t:'Get written permission from the owner and the society before cutting any wall.'});
+return out}
+function adviceBox(list){return`<div class="verdict">${list.map(x=>`<div style="margin:2px 0 8px"><span class="v ${x.v}">${esc(x.h)}</span><small>${esc(x.t)}</small></div>`).join('')}</div>`}
 // filling gaps: find the next straight wall on the same line beyond one end
 function lineOf(o){const L=Math.hypot(o.x2-o.x1,o.y2-o.y1)||1;return{L,u:[(o.x2-o.x1)/L,(o.y2-o.y1)/L]}}
 function neighbour(o,side){if(arcOf(o))return null;const{L,u}=lineOf(o);let best=null;
@@ -546,7 +582,7 @@ function vbox(){const r=svg.getBoundingClientRect(),w=r.width||600,h=r.height||4
 
 function scene(P,k,X){
 const L=S.lay,fb=flatBox(),fz=px=>px/k,T=(x,y,s,txt,ex='')=>`<text x="${x}" y="${y}" font-size="${s}" font-family="${P.font}" ${/(^|\s)fill=/.test(ex)?'':`fill="${P.ink}"`} stroke="${P.halo}" stroke-width="${3/k}" paint-order="stroke" ${ex}>${txt}</text>`;
-let h='';
+let h=`<defs>${hatchDefs()}</defs>`;
 if(L.grid&&!X.exp){const vb=X.vb,step=k>=7?1:k>=1.6?5:10,maj=step*5;let a='',b='';
 for(let x=Math.floor(vb.x/step)*step;x<=vb.x+vb.w;x+=step){const s=`M${x} ${vb.y}V${vb.y+vb.h}`;Math.abs(x/maj-Math.round(x/maj))<1e-6?b+=s:a+=s}
 for(let y=Math.floor(vb.y/step)*step;y<=vb.y+vb.h;y+=step){const s=`M${vb.x} ${y}H${vb.x+vb.w}`;Math.abs(y/maj-Math.round(y/maj))<1e-6?b+=s:a+=s}
@@ -561,7 +597,7 @@ DIRS.forEach((d,i)=>{const a=(i*45+S.north)*Math.PI/180,s=.84/Math.max(Math.abs(
 h+=`<text x="${cx}" y="${fb.y+fb.h/3+fz(14)}" text-anchor="middle" font-size="${fz(11)}" font-family="${P.font}" fill="${P.soft}">Brahmasthan</text></g>`}
 const auto=S.rooms.filter(r=>!r.nowall);if(L.rooms&&auto.length){h+=`<g fill="none" stroke="${P.wall}" stroke-width=".375" pointer-events="none">`;for(const r of auto)h+=roomShape(r,'');h+='</g>';
 if(fb&&auto.length>1&&auto.length===S.rooms.length)h+=`<rect x="${fb.x-.19}" y="${fb.y-.19}" width="${fb.w+.38}" height="${fb.h+.38}" fill="none" stroke="${P.wall}" stroke-width=".2" pointer-events="none"/>`}
-if(L.walls)for(const w of S.walls){const d=wpath(w);h+=`<path ${X.exp?'':`data-k="wall:${w.id}"`} d="${d}" fill="none" stroke="${P.wall}" stroke-width="${w.t}" stroke-linecap="${arcOf(w)?'butt':'square'}"/>`+(X.exp?'':`<path data-k="wall:${w.id}" d="${d}" fill="none" stroke="transparent" stroke-width="${Math.max(w.t,16/k)}"/>`)}
+if(L.walls)for(const w of S.walls){const d=wpath(w),cap=arcOf(w)?'butt':'square',ty=wtOf(w);h+=`<path d="${d}" fill="none" stroke="${P.wall}" stroke-width="${w.t+Math.min(.08,2.4/k)}" stroke-linecap="${cap}" pointer-events="none"/><path ${X.exp?'':`data-k="wall:${w.id}"`} d="${d}" fill="none" stroke="${S.lay.hatch===0?P.wall:`url(#h-${ty.h})`}" stroke-width="${w.t}" stroke-linecap="${cap}"/>`+(X.exp?'':`<path data-k="wall:${w.id}" d="${d}" fill="none" stroke="transparent" stroke-width="${Math.max(w.t,16/k)}"/>`)}
 let lab='';
 if(L.furn)for(const f of S.furn){const F=FT[f.k];if(!F)continue;const e=X.exp?null:evalFurn(f);
 h+=`<g ${X.exp?'':`data-k="furn:${f.id}"`} transform="translate(${f.x} ${f.y}) rotate(${f.rot||0})${f.flip?' scale(-1 1)':''}">${shape(F.d,f.w,f.h,f.col||F.c,k,P)}`;
@@ -651,7 +687,7 @@ toast('This room\u2019s walls are separate pieces: drag along a wall to cut it. 
 if(t==='h'||t==='photo')return;push();SEL={t,id};delSel();return}
 const sp0={x:snap(p.x),y:snap(p.y)},sp=(TOOL==='wall'||TOOL==='arc'||TOOL==='dim')?endSnap(sp0.x,sp0.y):sp0;
 if(TOOL==='room'){const r={id:nid('r'),type:'living',label:'Room',x:sp.x,y:sp.y,w:0,h:0};S.rooms.push(r);act={k:'create',t:'room',o:r,p0:sp,before};SEL={t:'room',id:r.id}}
-else if(TOOL==='wall'||TOOL==='arc'){const w={id:nid('w'),x1:sp.x,y1:sp.y,x2:sp.x,y2:sp.y,t:S.wt,bulge:0};S.walls.push(w);act={k:'create',t:'wall',arc:TOOL==='arc',o:w,before};SEL={t:'wall',id:w.id}}
+else if(TOOL==='wall'||TOOL==='arc'){const w={id:nid('w'),x1:sp.x,y1:sp.y,x2:sp.x,y2:sp.y,t:S.wt,type:S.wtype||'brick9',bulge:0};S.walls.push(w);act={k:'create',t:'wall',arc:TOOL==='arc',o:w,before};SEL={t:'wall',id:w.id}}
 else if(TOOL==='dim'){const d={id:nid('d'),x1:sp.x,y1:sp.y,x2:sp.x,y2:sp.y,off:1.5};S.dims.push(d);act={k:'create',t:'dim',o:d,before};SEL={t:'dim',id:d.id}}
 else if(TOOL==='measure'){M={x1:sp.x,y1:sp.y,x2:sp.x,y2:sp.y};act={k:'measure'}}
 else if(TOOL==='text'){push();const t={id:nid('t'),x:sp.x,y:sp.y,t:'Note',s:1};S.texts.push(t);SEL={t:'text',id:t.id};setTool('select');tab('props');update();const i=$('pr-text');if(i){i.focus();i.select()}return}
@@ -682,7 +718,8 @@ if(bad){const arr=S[ARR[a.t]];const i=arr.indexOf(o);if(i>=0)arr.splice(i,1);SEL
 if(a.k==='measure'){update();return}
 if(a.k==='erase'){const w=a.w,L=wlen(w),t0=Math.min(a.t0,a.t1),t1=Math.max(a.t0,a.t1),i=S.walls.indexOf(w);if(i<0){update();return}
 if((t1-t0)*L<.3){const r=refOf(w),d=r.one?t0*L:(1-t0)*L,wd=Math.min(3,L);SEL={t:'wall',id:w.id};CUT={id:w.id,s:Math.max(0,Math.min(L-wd,snap(d-wd/2))),w:wd,show:true};tab('props');update();const f=$('pr-cs');if(f){f.focus();f.select()}toast('Type where the opening starts and how wide it is, then tap Remove this part.');return}
-const pr=cutWall(w,t0,t1);toast(fmtL((t1-t0)*L)+' of wall removed. Undo puts it back.');if(pr&&pr[0])SEL={t:'wall',id:pr[0].id}
+if(wtOf(w).cls==='structural'){const r=refOf(w);SEL={t:'wall',id:w.id};CUT={id:w.id,s:r.one?t0*L:(1-t1)*L,w:(t1-t0)*L,show:true,arm:false};tab('props');update();toast('This is a structural wall, so nothing was cut. Read the advice in Properties first.');return}
+const adv=cutAdvice(w,t0,t1),pr=cutWall(w,t0,t1),warn=adv.find(x=>x.v==='bad')||adv.find(x=>x.h.startsWith('Lintel'));toast(fmtL((t1-t0)*L)+' of wall removed. '+(warn?warn.h+'. ':'')+'Undo puts it back.');if(pr&&pr[0])SEL={t:'wall',id:pr[0].id}
 if(SEL&&SEL.t==='wall'&&!obj(SEL))SEL=null;UND.push(a.before);RED.length=0;update();return}
 if(a.changed&&a.before!==snapState()){UND.push(a.before);RED.length=0}update()}
 svg.addEventListener('pointerup',endPtr);svg.addEventListener('pointercancel',endPtr);
@@ -767,11 +804,17 @@ ${OPEN.includes(F.d)?`<p class="hint">${o.host?'Sitting in a wall: it cuts the o
 bindTxt('pr-name',v=>o.label=v);bindLen('pr-w',v=>o.w=Math.max(.1,v));bindLen('pr-h',v=>o.h=Math.max(.1,v));
 $('pr-rot').onchange=ev=>{push();o.rot=((Math.round(+ev.target.value||0)%360)+360)%360;update()};$('pr-r90').onclick=()=>rotSel(90);$('pr-r15').onclick=()=>rotSel(15);$('pr-flip').onclick=()=>{push();o.flip=!o.flip;update()}}
 else if(SEL.t==='wall'){const a=Math.round(Math.atan2(o.y2-o.y1,o.x2-o.x1)*180/Math.PI);
-h=`<h2>Wall</h2><div class="g2">${inp('pr-len','Length',lenIn(wlen(o)))}<label>Thickness<select id="pr-t">${[[.375,'4.5 in (115 mm)'],[.5,'6 in (150 mm)'],[.75,'9 in (230 mm)'],[1,'12 in (300 mm)']].map(([v,l])=>`<option value="${v}"${Math.abs(o.t-v)<1e-3?' selected':''}>${l}</option>`).join('')}</select></label></div>
+const wty=wtOf(o),wk=wtKey(o),[cv,cl]=CLS[wty.cls];
+h=`<h2>Wall</h2><div class="f"><label>Wall type<select id="pr-wt">${Object.entries(WT).map(([k,v])=>`<option value="${k}"${k===wk?' selected':''}>${v.l}</option>`).join('')}</select></label></div>
+<div class="g2">${inp('pr-len','Length',lenIn(wlen(o)))}${inp('pr-tk','Thickness',lenIn(o.t))}</div>
+<div class="g2"><label>Finish colour<input type="color" id="pr-fin" value="${o.fin||S.paint||'#f1ece4'}"></label><label>&nbsp;<span class="v ${cv}" style="padding-top:10px">${cl}</span></label></div>
+<p class="hint">${wty.cut}</p>
+<div class="row"><button type="button" id="pr-ap-t">Apply to all ${esc(wty.l.split(' (')[0].toLowerCase())} walls</button><button type="button" id="pr-ap-a">Apply to every wall</button></div>
+<p class="hint">Apply copies this wall\u2019s type, thickness and finish. Type any thickness, like 5\u2033, 4.5in, 125mm or 0.4.</p>
 <h2>Remove part of this wall</h2>${(()=>{if(!CUT||CUT.id!==o.id){const L=wlen(o),wd=Math.min(3,L);CUT={id:o.id,s:snap(Math.max(0,(L-wd)/2)),w:wd,show:false}}return''})()}
 <div class="g2">${inp('pr-cs','Start, from the '+refOf(o).name,lenIn(CUT.s))}${inp('pr-cw','Width to remove',lenIn(CUT.w))}</div>
-<div class="row"><button type="button" class="pri" id="pr-cut">Remove this part</button><button type="button" id="pr-show">${CUT.show?'Hide':'Show'} on plan</button></div>
-<p class="hint">The red part on the plan is what goes. Typical openings: door 3\u2032, main door 3\u20326\u2033, passage 4\u2032, sliding door 6\u2032. The rest of the wall stays.</p>
+<div class="row"><button type="button" class="pri" id="pr-cut">${CUT.arm?'Tap again: engineer has approved':'Remove this part'}</button><button type="button" id="pr-show">${CUT.show?'Hide':'Show'} on plan</button></div>
+${CUT.show||CUT.arm?`<h2>Before you cut</h2>`+adviceBox(cutAdvice(o,...cutTs(o,CUT.s,CUT.w))):''}<p class="hint">The red part on the plan is what goes. Typical openings: door 3\u2032, main door 3\u20326\u2033, passage 4\u2032, sliding door 6\u2032. The rest of the wall stays.</p>
 <h2>Add to this wall</h2>${arcOf(o)?`<p class="hint">Curved walls can\u2019t be extended. Tap Straight first, or draw another curved wall across the gap.</p>`:(()=>{const r=refOf(o),sA=r.one?0:1,names=[r.name,r.name==='left end'?'right end':'bottom end'];return[sA,1-sA].map((sd,i)=>{const n=neighbour(o,sd);return`<div class="g2">${inp('pr-ex'+i,'Extend at the '+names[i]+' by','')}<label>&nbsp;<button type="button" data-ext="${sd}" data-ei="${i}">Extend</button></label></div>`+(n&&n.g>.02?`<button type="button" data-join="${sd}">Close the ${fmtL(n.g)} gap at the ${names[i]}</button>`:'')}).join('')})()}
 <p class="hint">Close a gap joins this wall with the next wall on the same line into one wall. Extend adds an exact length, so you can fill only part of a gap. You can also draw a new wall across any gap: its ends snap on.</p>
 <h2>Curve</h2><div class="g2">${inp('pr-bg','Bow depth (0 = straight)',lenIn(Math.abs(o.bulge||0)))}<label>&nbsp;<button type="button" id="pr-flipc">Bend other way</button></label></div>
@@ -782,13 +825,17 @@ bindLen('pr-len',v=>{const L=wlen(o)||1,f=v/L;o.x2=o.x1+(o.x2-o.x1)*f;o.y2=o.y1+
 bindLen('pr-bg',v=>{o.bulge=(Math.sign(o.bulge||0)||1)*Math.max(0,v)});const ch=()=>Math.hypot(o.x2-o.x1,o.y2-o.y1);
 $('pr-flipc').onclick=()=>{push();o.bulge=-(o.bulge||0);update()};$('pr-str').onclick=()=>{push();o.bulge=0;update()};
 $('pr-half').onclick=()=>{push();o.bulge=(Math.sign(o.bulge||0)||1)*ch()/2;update()};$('pr-qtr').onclick=()=>{push();o.bulge=(Math.sign(o.bulge||0)||1)*ch()*.15;update()};
-const cs=(id,key)=>{const el=$(id);el.onfocus=()=>{CUT.show=true;render()};el.onchange=()=>{const v=parseL(el.value);if(isNaN(v)||v<0){panel();return}CUT[key]=v;CUT.show=true;render()}};cs('pr-cs','s');cs('pr-cw','w');
+const cs=(id,key)=>{const el=$(id);el.onfocus=()=>{if(!CUT.show){CUT.show=true;render()}};el.onchange=()=>{const v=parseL(el.value);if(isNaN(v)||v<0){panel();return}CUT[key]=v;CUT.show=true;CUT.arm=false;update()}};cs('pr-cs','s');cs('pr-cw','w');
 $('pr-show').onclick=()=>{CUT.show=!CUT.show;update()};
 $('pr-cut').onclick=()=>{const vs=parseL($('pr-cs').value),vw=parseL($('pr-cw').value);if(!isNaN(vs))CUT.s=vs;if(!isNaN(vw))CUT.w=vw;const L=wlen(o);if(CUT.w<=0||CUT.s>=L){toast('That part is outside this wall ('+fmtL(L)+' long).');return}
-push();const[a,b]=cutTs(o,CUT.s,CUT.w),pr=cutWall(o,a,b);const gone=(b-a)*L;CUT=null;SEL=pr&&pr[0]?{t:'wall',id:pr[0].id}:null;update();toast(fmtL(gone)+' removed. Undo puts it back.')};
+if(wtOf(o).cls==='structural'&&!CUT.arm){CUT.arm=true;CUT.show=true;update();toast('Structural wall. Read the advice, then tap again only if an engineer has approved it.');return}
+push();const[a,b]=cutTs(o,CUT.s,CUT.w),adv=cutAdvice(o,a,b),pr=cutWall(o,a,b);const gone=(b-a)*L;CUT=null;SEL=pr&&pr[0]?{t:'wall',id:pr[0].id}:null;update();const warn=adv.find(x=>x.v==='bad')||adv.find(x=>x.h.startsWith('Lintel'));toast(fmtL(gone)+' removed. '+(warn?warn.h+'. ':'')+'Undo puts it back.')};
 box.querySelectorAll('[data-ext]').forEach(b=>b.onclick=()=>{const v=parseL($('pr-ex'+b.dataset.ei).value);if(isNaN(v)||v===0){toast('Type how much to add, like 1\u20326\u2033');return}push();extendW(o,+b.dataset.ext,v);CUT=null;update();toast('Wall extended by '+fmtL(v))});
 box.querySelectorAll('[data-join]').forEach(b=>b.onclick=()=>{push();const g=joinTo(o,+b.dataset.join);CUT=null;update();toast(g!=null?fmtL(g)+' gap closed. Now one wall of '+fmtL(wlen(o))+'.':'No wall in line there.')});
-$('pr-split').onclick=()=>{push();const i=S.walls.indexOf(o),a1=subW(o,0,.5),a2=subW(o,.5,1);S.walls.splice(i,1,a1,a2);SEL={t:'wall',id:a1.id};update();toast('Wall split into two pieces')};$('pr-t').onchange=ev=>{push();o.t=+ev.target.value;update()}}
+$('pr-split').onclick=()=>{push();const i=S.walls.indexOf(o),a1=subW(o,0,.5),a2=subW(o,.5,1);S.walls.splice(i,1,a1,a2);SEL={t:'wall',id:a1.id};update();toast('Wall split into two pieces')};$('pr-wt').onchange=ev=>{push();o.type=ev.target.value;o.t=WT[o.type].t;CUT=null;update()};
+bindLen('pr-tk',v=>{o.t=Math.max(.05,v)});const fin=$('pr-fin');fin.onfocus=()=>push();fin.oninput=()=>{o.fin=fin.value;update({panel:false})};
+$('pr-ap-t').onclick=()=>{push();let n=0;for(const w of S.walls)if(wtKey(w)===wk){w.type=wk;w.t=o.t;if(o.fin)w.fin=o.fin;n++}update();toast(n+' walls updated')};
+$('pr-ap-a').onclick=()=>{push();for(const w of S.walls){w.type=wk;w.t=o.t;if(o.fin)w.fin=o.fin}update();toast(S.walls.length+' walls updated')}}
 else if(SEL.t==='dim'){h=`<h2>Dimension</h2><p class="hint">Measures <b>${fmtL(wlen(o))}</b>.</p><div class="g2">${inp('pr-off','Distance from the points',lenIn(o.off))}<label>&nbsp;<button type="button" id="pr-sw">Other side</button></label></div>${common}`;box.innerHTML=h;
 bindLen('pr-off',v=>o.off=v);$('pr-sw').onclick=()=>{push();o.off=-o.off;update()}}
 else if(SEL.t==='text'){h=`<h2>Note</h2><div class="f"><label>Text<input type="text" id="pr-text" value="${esc(o.t)}"></label></div><div class="g2">${inp('pr-s','Text height',lenIn(o.s))}</div>${common}`;box.innerHTML=h;
@@ -829,11 +876,12 @@ $('marks').onclick=e=>{const k=e.target.dataset?.mk;if(k)addMark(k)};
 // ---------- settings and file panes ----------
 function setPane(){$('st-units').value=S.units;$('st-snap').value=String(SNAPS.reduce((a,b)=>Math.abs(b-S.snap)<Math.abs(a-S.snap)?b:a)).replace('0.08333333333333333','0.0833333');
 for(const[id,key]of[['st-ceil','ceil'],['st-tile','tile'],['st-wt','wt']])if(document.activeElement!==$(id))$(id).value=lenIn(S[key]);
-if(document.activeElement!==$('st-waste'))$('st-waste').value=S.waste;
+if(document.activeElement!==$('st-waste'))$('st-waste').value=S.waste;$('st-wtype').value=S.wtype||'brick9';
 $('layers').innerHTML=LAYERS.map(([k,l])=>`<label class="chk"><input type="checkbox" data-ly="${k}" ${S.lay[k]?'checked':''}> ${l}</label>`).join('');
 ['name','flat','by','addr'].forEach(k=>{const el=$('pj-'+k);if(document.activeElement!==el)el.value=S[k]||''});$('nophoto').hidden=!S.photo}
 $('st-units').onchange=e=>{push();S.units=e.target.value;update()};$('st-snap').onchange=e=>{push();S.snap=+e.target.value;update()};
 [['st-ceil','ceil'],['st-tile','tile'],['st-wt','wt']].forEach(([id,key])=>$(id).onchange=()=>{const v=parseL($(id).value);if(isNaN(v)||v<=0){setPane();return}push();S[key]=v;update()});
+$('st-wtype').innerHTML=Object.entries(WT).map(([k,v])=>`<option value="${k}">${v.l}</option>`).join('');$('st-wtype').onchange=e=>{push();S.wtype=e.target.value;S.wt=WT[S.wtype].t;update()};
 $('st-waste').onchange=e=>{push();S.waste=Math.max(0,+e.target.value||0);update()};
 $('layers').onchange=e=>{const k=e.target.dataset.ly;if(!k)return;S.lay[k]=e.target.checked?1:0;update()};
 ['name','flat','by','addr'].forEach(k=>{const el=$('pj-'+k);el.onfocus=()=>push();el.oninput=()=>{S[k]=el.value;save()}});
@@ -849,6 +897,10 @@ $('rtitle').textContent=!rows.length?'Your Vastu check':c('bad')?`${c('bad')} th
 $('score').innerHTML=`<div class="g"><b>${c('good')}</b>Good</div><div class="o"><b>${c('ok')}</b>Acceptable</div><div class="x"><b>${c('bad')}</b>Avoid</div>`;
 $('rep').tBodies[0].innerHTML=rows.map(r=>`<tr><td><b>${esc(r.n)}</b></td><td>${esc(r.w)}</td><td><span class="v ${r.v}">${VT[r.v]}</span></td><td>${r.a}</td></tr>`).join('')||'<tr><td colspan="4">Draw rooms to see the Vastu check.</td></tr>';
 vastuPane();setPane()}
+function wallQty(){const g={};for(const w of S.walls){const k=wtKey(w),L=wlen(w),A=L*S.ceil,V=A*w.t*.0283168;(g[k]=g[k]||{L:0,A:0,V:0});g[k].L+=L;g[k].A+=A;g[k].V+=V}
+const rows=[];for(const[k,q]of Object.entries(g)){const t=WT[k],u=t.unit,ex=u==='brick'?`, about ${Math.round(q.V*500).toLocaleString('en-IN')} bricks`:u==='aac'?`, about ${Math.ceil(q.V/(.6*.2*t.t*.3048)).toLocaleString('en-IN')} blocks (600\u00d7200 mm)`:u==='gyp'||u==='board'||u==='glass'?`, ${Math.round(q.A*2).toLocaleString('en-IN')} sq ft of board or panel (both faces)`:'';
+rows.push([t.l,`${fmtL(q.L)} long, ${q.V.toFixed(2)} m\u00b3${ex}`,`Length \u00d7 thickness \u00d7 ${fmtL(S.ceil)} height, openings not deducted`])}
+return rows.length?rows:[['Walls','None drawn yet','Use Make walls editable or the Wall tool']]}
 function qty(){const rooms=S.rooms,isB=r=>r.type==='balcony'||r.type==='parking',carpet=rooms.filter(r=>!isB(r)).reduce((s,r)=>s+rArea(r),0),balc=rooms.filter(isB).reduce((s,r)=>s+rArea(r),0),fb=flatBox(),foot=fb?fb.w*fb.h:0;
 const all=carpet+balc,per=rooms.reduce((s,r)=>s+rPer(r),0),doors=S.furn.filter(f=>['door','ddoor','mdoor'].includes(f.k)),wins=S.furn.filter(f=>['window','slide','vent'].includes(f.k));
 const dA=doors.reduce((s,f)=>s+f.w*7*(f.k==='mdoor'?1:2),0),wA=wins.reduce((s,f)=>s+f.w*(f.k==='slide'?7:4),0),paint=Math.max(0,per*S.ceil-dA-wA);
@@ -864,9 +916,7 @@ QROWS=[['Flooring with '+S.waste+'% wastage',both(fl),'All room and balcony floo
 ['Wall paint or plaster, inside',both(paint),`Room perimeters \u00d7 ${fmtL(S.ceil)} ceiling, minus ${doors.length} doors and ${wins.length} windows`],
 ['Ceiling paint',both(all),'Same as the floor area'],
 ['Doors and windows',`${doors.length} doors, ${wins.length} windows`,'Counted from the plan'],
-['Walls drawn with the Wall tool',wl?fmtL(wl)+' long':'None yet','Total length of wall lines'],
-['Brickwork for those walls',wl?`${m3.toFixed(2)} m\u00b3 (${vol.toFixed(0)} cu ft)`:'\u2014',`Length \u00d7 thickness \u00d7 ${fmtL(S.ceil)} height`],
-['Bricks needed, about',wl?Math.round(m3*500).toLocaleString('en-IN'):'\u2014','About 500 standard bricks per m\u00b3, mortar included']];
+...wallQty()];
 $('qty').tBodies[0].innerHTML=QROWS.map(r=>`<tr><td>${r[0]}</td><td class="n"><b>${r[1]}</b></td><td>${r[2]}</td></tr>`).join('')}
 $('copy').onclick=async()=>{const t=[`${S.name||'Plan'} \u2014 Vastu check (north at ${S.north}\u00b0 on the drawing)`,...ROWS.map(r=>`- ${r.n}: ${r.w} \u2014 ${VT[r.v]}. ${r.a}`)].join('\n');
 try{await navigator.clipboard.writeText(t);$('copied').textContent='Copied.'}catch(err){$('copied').textContent='Copy was blocked by the browser.'}};
@@ -908,7 +958,7 @@ IMG=c.toDataURL('image/jpeg',.82);URL.revokeObjectURL(im.src);try{localStorage.s
 push();const fb=contentBox(),w=Math.max(30,fb.w);S.photo={x:fb.x,y:fb.y,w,h:w*im.height/im.width,op:.6,lock:false};S.lay.photo=1;SEL={t:'photo',id:'photo'};tab('props');fit();update();toast('Photo added. Size and line it up, then lock it.')};im.src=URL.createObjectURL(f)};
 $('nophoto').onclick=()=>{SEL={t:'photo',id:'photo'};delSel()};
 $('newp').onclick=()=>{push();S=BLANK();SEL=null;fit();update();toast('Blank plan. Pick the Room tool and drag to draw. Undo brings the old plan back.')};
-$('sample').onclick=()=>{push();S=SAMPLE();SEL=null;fit();update()};
+$('sample').onclick=()=>{push();S=SAMPLE();convertWalls();SEL=null;fit();update()};
 
 // ---------- replica: mirror / rotate the whole plan ----------
 function xform(kind){const b=contentBox(),cx=b.x+b.w/2,cy=b.y+b.h/2,mir=kind==='mx'||kind==='my',turn={r90:90,r180:180,r270:270}[kind]||0;
@@ -943,7 +993,7 @@ function norm(o){const b=SAMPLE();const n={...b,...o,lay:{...b.lay,...(o.lay||{}
 function start(d){let s=d&&d.rooms&&d.v===3?d:null;try{IMG=localStorage.getItem('vastu-plan-img')}catch(e){}
 if(!s){try{s=JSON.parse(localStorage.getItem(KEY))}catch(e){}}
 if(!s){try{const o=JSON.parse(localStorage.getItem('vastu-plan-v2'));if(o&&o.rooms)s=migrate(o)}catch(e){}}
-S=norm(s&&s.rooms?s:SAMPLE());if(S.photo&&!IMG)S.photo=null;
+S=norm(s&&s.rooms?s:SAMPLE());if(!(s&&s.rooms))convertWalls();if(S.photo&&!IMG)S.photo=null;
 uid=1+Math.max(0,...['rooms','walls','furn','dims','texts','marks'].flatMap(k=>S[k].map(o=>parseInt(String(o.id).slice(1))||0)));
 setTool('select');library();requestAnimationFrame(()=>{fit();update()})}
 window.claude?.hot?.snapshot?.(()=>S);

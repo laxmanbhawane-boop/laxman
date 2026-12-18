@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vastu flat planner</title>
+<meta name="claude:search" content="An interactive Vastu Shastra flat planner. Sketch your home roughly by dragging rooms on a grid, no measurements needed, set which way north is, and see the eight Vastu directions and the Brahmasthan centre over your plan. Drop in items such as the wall clock, Devghar (pooja place), cash locker, bed and main door to see whether each sits in a good direction, with advice. Works like a simple floor-plan sketcher with a Vastu compass overlay.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Yatra+One&family=Mukta:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#1a0f12);--ink:light-dark(#22161a,#f6ece6);--soft:light-dark(#6b5a5e,#c9b8b4);
+--kum:light-dark(#8a1c2b,#5c101b);--mari:#ffb000;--panel:light-dark(#fbf3ee,#26171b);--line:light-dark(#e6d6d0,#3e2a2f);
+--paper:light-dark(#fffdfb,#20141a);--grid:light-dark(#efe3de,#2e1f24);
+--good:light-dark(#1f7a45,#5fd08f);--ok:light-dark(#9a6a00,#f2bd4b);--bad:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Mukta,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--kum);color:#fff6ec}
+header h1{font:400 clamp(32px,5vw,48px)/1.05 "Yatra One",Mukta,serif;margin:0 0 8px}
+header p{margin:0;max-width:70ch;color:#f5dcc8}
+header ol{margin:12px 0 0;padding-left:20px;max-width:900px;color:#fff6ec}
+header b{color:var(--mari)}
+main .wrap{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:24px;align-items:start}
+@media(max-width:920px){main .wrap{grid-template-columns:minmax(0,1fr)}}
+.board{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:10px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+svg#plan{display:block;width:100%;height:auto;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:8px}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+button:hover{border-color:var(--kum)}
+button.pri{background:var(--kum);color:#fff;border-color:var(--kum)}
+button.on{background:var(--mari);color:#2a1a00;border-color:var(--mari)}
+button:disabled{opacity:.45;cursor:default}
+select,input[type=text],input[type=number]{min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--paper)}
+:focus-visible{outline:3px solid var(--mari);outline-offset:2px}
+label.chk{display:flex;gap:8px;align-items:center;min-height:44px}
+label.chk input{width:20px;height:20px;accent-color:var(--kum)}
+aside{display:grid;gap:14px}
+aside section{background:var(--panel);border-radius:14px;padding:14px 16px}
+aside h2{font-size:19px;margin:0 0 8px;line-height:1.2}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row>*{flex:1 1 auto}
+input[type=range]{width:100%;accent-color:var(--kum);height:44px}
+.hint{color:var(--soft);font-size:14px;margin:6px 0 0}
+.items{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.items li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding-bottom:6px}
+.items li:last-child{border:0}
+.items small{display:block;color:var(--soft);font-size:13px;line-height:1.3}
+.v{font-weight:700}.v.good{color:var(--good)}.v.ok{color:var(--ok)}.v.bad{color:var(--bad)}
+.selbox{display:grid;gap:8px}
+.verdict{border-radius:10px;padding:10px 12px;background:var(--paper);border:1px solid var(--line)}
+.report{background:var(--panel)}
+.report h2,.ref h2{font:400 clamp(26px,3.4vw,36px)/1.1 "Yatra One",Mukta,serif;margin:0 0 6px}
+.score{display:flex;flex-wrap:wrap;gap:28px;margin:10px 0 16px}
+.score div b{display:block;font-size:40px;line-height:1}
+.score .g b{color:var(--good)}.score .o b{color:var(--ok)}.score .x b{color:var(--bad)}
+table{width:100%;border-collapse:collapse;background:var(--paper)}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--soft);font-weight:600}
+.ref table td:first-child{font-weight:700;white-space:nowrap}
+.scroll{overflow-x:auto}
+footer{color:var(--soft);font-size:14px}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 10px;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7em;white-space:normal;color:var(--soft)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>Vastu flat planner</h1>
+<p>No measurements needed. Sketch your flat roughly, tell it where north is, and every room and item gets its Vastu direction and advice.</p>
+<ol>
+<li><b>Draw:</b> drag rooms to roughly where they are in your flat; pull the small corner square to resize. Add or remove rooms on the right.</li>
+<li><b>Set north:</b> pick which side of your drawing faces north, or type your phone compass reading.</li>
+<li><b>Place things:</b> add the clock, Devghar, locker, bed and others, and drag them to where you want them. Green is good, amber is acceptable, red is best avoided.</li>
+</ol>
+</div></header>
+
+<main class="band"><div class="wrap">
+<div>
+<div class="board">
+<div class="tools">
+<button id="undo" type="button">Undo</button>
+<label class="chk"><input id="ovl" type="checkbox" checked> Show Vastu zones</label>
+<button id="reset" type="button">Start blank</button>
+<button id="sample" type="button">Load example flat</button>
+</div>
+<svg id="plan" viewBox="0 0 640 460" aria-label="Flat sketch with Vastu zones"></svg>
+<p class="hint" id="planhint">The example 2BHK is a sample to edit. Your sketch is saved in this browser.</p>
+</div>
+</div>
+
+<aside>
+<section>
+<h2>Where is north?</h2>
+<div class="row" role="group" aria-label="North is towards">
+<button type="button" data-n="0">Top</button><button type="button" data-n="90">Right</button><button type="button" data-n="180">Bottom</button><button type="button" data-n="270">Left</button>
+</div>
+<label for="nang" class="hint">Fine-tune (angle of north on your drawing): <b id="nval">0°</b></label>
+<input id="nang" type="range" min="0" max="359" step="1" value="0">
+<div class="row">
+<label for="comp" style="flex:1 1 100%" class="hint">Or: hold your phone flat, point its top towards the top of your drawing (inside the flat), and type the compass degrees it shows.</label>
+<input id="comp" type="number" min="0" max="359" inputmode="numeric" placeholder="e.g. 20">
+<button id="compgo" type="button">Use reading</button>
+</div>
+</section>
+
+<section>
+<h2>Selected</h2>
+<div id="sel" class="selbox"><p class="hint">Tap a room or an item on the plan to see its direction and advice.</p></div>
+</section>
+
+<section>
+<h2>Add a room</h2>
+<div class="row">
+<select id="rtype" aria-label="Room type"></select>
+<button id="radd" class="pri" type="button">Add</button>
+</div>
+</section>
+
+<section>
+<h2>Place items</h2>
+<ul class="items" id="items"></ul>
+</section>
+</aside>
+</div></main>
+
+<section class="band report"><div class="wrap">
+<h2 id="rtitle">Your Vastu check</h2>
+<div class="score" id="score"></div>
+<div class="row" style="margin-bottom:12px"><button id="copy" type="button">Copy report</button><span id="copied" class="hint" aria-live="polite"></span></div>
+<div class="scroll"><table class="stack" id="rep"><thead><tr><th>Room or item</th><th>Where it is now</th><th>Verdict</th><th>Best place and advice</th></tr></thead><tbody></tbody></table></div>
+</div></section>
+
+<section class="band ref"><div class="wrap">
+<h2>The eight directions at a glance</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Direction</th><th>Element and ruler</th><th>Best used for</th><th>Keep away</th></tr></thead><tbody id="reft"></tbody></table></div>
+<footer><p>Vastu is traditional guidance, and practitioners differ on details. Use this as a rough guide; for structural changes consult a Vastu consultant on site. The direction of a room is read from its centre; for wall items (clock, mirror, bed head, desk) it is the wall it is closest to.</p></footer>
+</div></section>
+
+<script>
+{
+const DIRS=['N','NE','E','SE','S','SW','W','NW'];
+const DN={N:'North',NE:'North-East',E:'East',SE:'South-East',S:'South',SW:'South-West',W:'West',NW:'North-West',C:'Centre (Brahmasthan)'};
+const TINT={N:'#2e9e5b',NE:'#2f7fd1',E:'#e6b800',SE:'#e8590c',S:'#c92a2a',SW:'#8b5a2b',W:'#5c6bc0',NW:'#7fa8b8',C:'#d4a017'};
+const REF=[
+['North-East','Water, Ishanya (Shiva)','Devghar / pooja, open space, water purifier, Tulsi, balcony, entrance','Toilet, kitchen, heavy furniture, master bedroom, staircase'],
+['East','Air and sun, Indra / Surya','Main door, living room, windows, study, balcony','Toilet seat facing east, heavy storage'],
+['South-East','Fire, Agni','Kitchen, gas stove, electrical panel, TV, inverter','Master bedroom, Devghar, water tank, main door'],
+['South','Earth, Yama','Master bedroom, storage, staircase, heavy furniture','Main door, Devghar, open balcony'],
+['South-West','Earth, Nairutya','Master bedroom, cash locker, heavy wardrobe, overhead tank','Main door, toilet, kitchen, Devghar, empty space'],
+['West','Water, Varuna','Dining, children\u2019s room, study, toilet, store','Main kitchen fire, Devghar'],
+['North-West','Air, Vayu','Guest room, toilet, washing area, second kitchen option, shoe rack','Master bedroom, cash locker'],
+['North','Water, Kubera (wealth)','Living room, entrance, cash counter facing north, water','Toilet, heavy storage, kitchen'],
+['Centre','Space, Brahma','Keep open and clutter-free, light','Toilet, kitchen, staircase, heavy furniture, pillars']];
+
+// room types: good / bad lists; anything else = acceptable
+const RT={
+living:{l:'Living room',c:'#f4c95d',g:['N','NE','E'],b:['SW','S'],t:'North, north-east or east. Keep the north-east part of it light and open.'},
+kitchen:{l:'Kitchen',c:'#f08c5a',g:['SE'],b:['NE','SW','N','C'],t:'South-east is best, north-west next. Cook facing east.'},
+master:{l:'Master bedroom',c:'#c39bd3',g:['SW'],b:['NE','SE','C'],t:'South-west is best. Sleep with head towards south or east.'},
+bed:{l:'Bedroom',c:'#a9c7e8',g:['W','NW','S'],b:['NE','SE','C'],t:'West or north-west suits children and guests. Avoid north-east.'},
+guest:{l:'Guest room',c:'#9fd8c9',g:['NW'],b:['NE','C'],t:'North-west.'},
+pooja:{l:'Devghar / pooja room',c:'#ffd166',g:['NE'],b:['S','SW','SE'],t:'North-east (Ishanya) is ideal; east or north also fine. Never under stairs or sharing a wall with a toilet.'},
+toilet:{l:'Toilet / bathroom',c:'#8fb8c9',g:['NW','W'],b:['NE','SW','C'],t:'North-west or west. Never in the north-east, south-west or centre.'},
+dining:{l:'Dining',c:'#e9b384',g:['W','E'],b:[],t:'West or east, close to the kitchen. Face east or north while eating.'},
+study:{l:'Study',c:'#b7d97c',g:['W','NE','E','N'],b:['SE','S'],t:'West, east or north-east. Sit facing east or north.'},
+balcony:{l:'Balcony',c:'#c8e6c9',g:['N','E','NE'],b:['SW','S'],t:'North, east or north-east for morning light.'},
+store:{l:'Store room',c:'#c4a484',g:['SW','W','S'],b:['NE','C'],t:'South-west, south or west. Keep the north-east light.'},
+stairs:{l:'Staircase',c:'#bdbdbd',g:['S','SW','W'],b:['NE','C','N'],t:'South, south-west or west, climbing clockwise.'},
+utility:{l:'Utility / wash area',c:'#b0bec5',g:['NW','SE'],b:['NE'],t:'North-west or south-east.'}};
+
+// items: mode zone = direction in flat; wall = which wall of its room; room = direction inside its room
+const IT={
+door:{l:'Main door',m:'zone',g:['N','NE','E'],b:['S','SW'],t:'Best in north, north-east or east. Keep it the biggest door, well lit, no shoes in front.'},
+devghar:{l:'Devghar',m:'zone',g:['NE'],b:['S','SW','SE','C'],t:'North-east corner is ideal, east or north next. Place idols so you face east while praying; not on a toilet wall or under stairs.'},
+clock:{l:'Wall clock',m:'wall',g:['N','E'],b:['S','SW'],t:'Hang on a north or east wall. Not on the south wall or above a door. Keep it working, not stopped.'},
+mirror:{l:'Mirror',m:'wall',g:['N','E'],b:['S','W','SW'],t:'North or east wall. It should not face the bed.'},
+locker:{l:'Cash locker / tijori',m:'zone',g:['SW','S','W'],b:['NE','SE','C'],t:'Keep it against the south or west wall in the south-west, so its door opens towards north (Kubera).'},
+bedhead:{l:'Bed headboard',m:'wall',g:['S','E'],b:['N'],t:'Head towards south (best) or east. Never sleep with head towards north.'},
+stove:{l:'Gas stove',m:'room',g:['SE'],b:['NE','N','SW'],t:'South-east part of the kitchen, so the cook faces east. Keep it away from the sink.'},
+water:{l:'Water purifier',m:'zone',g:['N','NE'],b:['SE','S','SW'],t:'North or north-east. Keep water away from the stove.'},
+tv:{l:'TV',m:'zone',g:['SE','E'],b:['NE','SW'],t:'South-east or east side of the living room.'},
+wardrobe:{l:'Heavy wardrobe',m:'room',g:['SW','S','W'],b:['NE','C'],t:'South-west of the bedroom, doors opening north or east.'},
+desk:{l:'Study desk',m:'wall',g:['E','N'],b:['S','SW'],t:'Against the east or north wall, so you face east or north.'},
+tulsi:{l:'Tulsi / plants',m:'zone',g:['N','E','NE'],b:['SW','S'],t:'North, east or north-east, in sunlight. No thorny plants inside.'},
+shoes:{l:'Shoe rack',m:'zone',g:['W','NW'],b:['NE','E'],t:'West or north-west, not right in front of the main door or near the Devghar.'},
+dustbin:{l:'Dustbin',m:'zone',g:['NW','W'],b:['NE','N','E'],t:'North-west or west. Never in the north-east.'}};
+
+const U=20,GW=32,GH=23; // grid cells; viewBox 640x460
+const svg=document.getElementById('plan');
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let uid=1;const nid=p=>p+(uid++);
+
+const SAMPLE=()=>({north:0,overlay:true,sel:null,rooms:[
+{id:'r1',type:'balcony',label:'Balcony',x:4,y:2,w:10,h:2},
+{id:'r2',type:'living',label:'Living room',x:4,y:4,w:10,h:8},
+{id:'r3',type:'bed',label:'Bedroom 2',x:14,y:2,w:8,h:7},
+{id:'r4',type:'pooja',label:'Devghar',x:22,y:2,w:5,h:4},
+{id:'r5',type:'toilet',label:'Toilet',x:22,y:6,w:5,h:5},
+{id:'r6',type:'dining',label:'Dining',x:14,y:9,w:8,h:5},
+{id:'r7',type:'master',label:'Master bedroom',x:4,y:12,w:10,h:9},
+{id:'r8',type:'toilet',label:'Bath',x:14,y:14,w:5,h:7},
+{id:'r9',type:'kitchen',label:'Kitchen',x:19,y:14,w:8,h:7},
+{id:'r10',type:'utility',label:'Wash',x:22,y:11,w:5,h:3}],
+items:[
+{id:'i1',k:'door',x:24.5,y:13.6},
+{id:'i2',k:'clock',x:9,y:4.5},
+{id:'i3',k:'devghar',x:24.5,y:3.8},
+{id:'i4',k:'bedhead',x:9,y:12.5},
+{id:'i5',k:'stove',x:25.5,y:18.5}]});
+const BLANK=()=>({north:0,overlay:true,sel:null,rooms:[{id:'r1',type:'living',label:'Living room',x:8,y:6,w:12,h:9}],items:[]});
+
+let S;const hist=[];
+const save=()=>{try{localStorage.setItem('vastu-plan-v1',JSON.stringify(S))}catch(e){}};
+const push=()=>{hist.push(JSON.stringify(S));if(hist.length>80)hist.shift();$('undo').disabled=false};
+
+function bbox(){const r=S.rooms;if(!r.length)return{x:4,y:2,w:24,h:19};
+let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const o of r){a=Math.min(a,o.x);b=Math.min(b,o.y);c=Math.max(c,o.x+o.w);d=Math.max(d,o.y+o.h)}return{x:a,y:b,w:c-a,h:d-b}}
+function dirIn(box,x,y,centre=true){const nx=(x-box.x-box.w/2)/(box.w/2),ny=(y-box.y-box.h/2)/(box.h/2);
+if(centre&&Math.abs(nx)<1/3&&Math.abs(ny)<1/3)return'C';
+const sb=Math.atan2(nx,-ny)*180/Math.PI;const cb=((sb-S.north)%360+720)%360;return DIRS[Math.round(cb/45)%8]}
+const roomAt=(x,y)=>{for(let i=S.rooms.length-1;i>=0;i--){const r=S.rooms[i];if(x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h)return r}return null};
+function wallDir(box,x,y){const d=[[y-box.y,0],[box.x+box.w-x,90],[box.y+box.h-y,180],[x-box.x,270]].sort((p,q)=>p[0]-q[0])[0][1];
+const cb=((d-S.north)%360+720)%360;return DIRS[Math.round(cb/45)%8]}
+function judge(rule,dir){return rule.g.includes(dir)?'good':rule.b.includes(dir)?'bad':'ok'}
+const VT={good:'Good',ok:'Acceptable',bad:'Avoid'};
+function evalRoom(r){const d=dirIn(bbox(),r.x+r.w/2,r.y+r.h/2);return{d,where:DN[d]+' of flat',v:judge(RT[r.type],d)}}
+function evalItem(it){const rule=IT[it.k];const room=roomAt(it.x,it.y);
+if(rule.m==='zone'){const d=dirIn(bbox(),it.x,it.y);return{d,where:DN[d]+' of flat'+(room?', in '+room.label:''),v:judge(rule,d)}}
+const box=room||bbox();
+if(rule.m==='wall'){const d=wallDir(box,it.x,it.y);return{d,where:DN[d]+' wall'+(room?' of '+room.label:''),v:judge(rule,d)}}
+const d=dirIn(box,it.x,it.y);return{d,where:DN[d]+(room?' part of '+room.label:' of flat'),v:judge(rule,d)}}
+
+function rayPt(box,ang,s){const a=ang*Math.PI/180;return[(box.x+box.w/2+Math.sin(a)*box.w/2*s)*U,(box.y+box.h/2-Math.cos(a)*box.h/2*s)*U]}
+function draw(p=true){
+const b=bbox();let h='';
+h+=`<defs><pattern id="gp" width="${U}" height="${U}" patternUnits="userSpaceOnUse"><path d="M${U} 0H0V${U}" fill="none" stroke="var(--grid)" stroke-width="1"/></pattern><clipPath id="fc"><rect x="${b.x*U}" y="${b.y*U}" width="${b.w*U}" height="${b.h*U}"/></clipPath></defs>`;
+h+=`<rect width="640" height="460" fill="url(#gp)"/>`;
+h+=`<rect x="${b.x*U-3}" y="${b.y*U-3}" width="${b.w*U+6}" height="${b.h*U+6}" fill="none" stroke="var(--ink)" stroke-width="3" rx="3"/>`;
+for(const r of S.rooms){const t=RT[r.type],e=evalRoom(r),sel=S.sel===r.id;
+h+=`<g data-r="${r.id}" style="cursor:move"><rect x="${r.x*U}" y="${r.y*U}" width="${r.w*U}" height="${r.h*U}" fill="${t.c}" fill-opacity=".55" stroke="${sel?'var(--kum)':'var(--ink)'}" stroke-width="${sel?3:1.2}"/>`;
+const fs=Math.max(10,Math.min(14,r.w*U/9));
+h+=`<text x="${(r.x+r.w/2)*U}" y="${(r.y+r.h/2)*U}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="var(--ink)" pointer-events="none">${esc(r.label)}</text>`;
+if(r.h>=3)h+=`<text x="${(r.x+r.w/2)*U}" y="${(r.y+r.h/2)*U+fs+2}" text-anchor="middle" font-size="${fs-1}" fill="var(--${e.v})" font-weight="700" pointer-events="none">${e.d} \u00b7 ${VT[e.v]}</text>`;
+h+=`</g>`;
+if(sel)h+=`<rect data-h="${r.id}" x="${(r.x+r.w)*U-11}" y="${(r.y+r.h)*U-11}" width="16" height="16" rx="3" fill="var(--kum)" stroke="#fff" stroke-width="2" style="cursor:nwse-resize"/>`}
+if(S.overlay){h+=`<g clip-path="url(#fc)" pointer-events="none">`;
+DIRS.forEach((d,i)=>{const c=i*45+S.north;const p=[rayPt(b,0,0),rayPt(b,c-22.5,4),rayPt(b,c,5),rayPt(b,c+22.5,4)];
+h+=`<polygon points="${p.map(q=>q.join(',')).join(' ')}" fill="${TINT[d]}" fill-opacity="${S.hl&&S.hl.includes(d)?.42:.13}" stroke="${TINT[d]}" stroke-opacity=".6" stroke-dasharray="4 4"/>`});
+h+=`<rect x="${(b.x+b.w/3)*U}" y="${(b.y+b.h/3)*U}" width="${b.w/3*U}" height="${b.h/3*U}" fill="${TINT.C}" fill-opacity="${S.hl&&S.hl.includes('C')?.42:.12}" stroke="${TINT.C}" stroke-dasharray="3 3"/>`;
+DIRS.forEach((d,i)=>{const a=(i*45+S.north)*Math.PI/180,s=.8/Math.max(Math.abs(Math.sin(a)),Math.abs(Math.cos(a)));const[x,y]=rayPt(b,i*45+S.north,s);
+h+=`<text x="${x}" y="${y+5}" text-anchor="middle" font-size="15" font-weight="700" fill="${TINT[d]}" stroke="var(--paper)" stroke-width="3" paint-order="stroke">${d}</text>`});
+h+=`<text x="${(b.x+b.w/2)*U}" y="${(b.y+b.h/2)*U-b.h/6*U+14}" text-anchor="middle" font-size="11" fill="var(--soft)">Brahmasthan</text></g>`}
+for(const it of S.items){const e=evalItem(it),sel=S.sel===it.id,lab=IT[it.k].l,w=lab.length*6.4+22;
+h+=`<g data-i="${it.id}" style="cursor:grab" transform="translate(${it.x*U},${it.y*U})"><rect x="${-w/2}" y="-13" width="${w}" height="26" rx="13" fill="var(--paper)" stroke="var(--${e.v})" stroke-width="${sel?4:2.5}"/><circle cx="${-w/2+12}" cy="0" r="5" fill="var(--${e.v})"/><text x="${-w/2+21}" y="4.5" font-size="12" font-weight="700" fill="var(--ink)">${esc(lab)}</text></g>`}
+// compass
+const ca=S.north;h+=`<g transform="translate(600,40)" pointer-events="none"><circle r="26" fill="var(--paper)" stroke="var(--line)" stroke-width="2"/><g transform="rotate(${ca})"><path d="M0-22L7 0H-7Z" fill="var(--kum)"/><path d="M0 22L7 0H-7Z" fill="var(--soft)"/><text y="-28" text-anchor="middle" font-size="13" font-weight="700" fill="var(--kum)">N</text></g></g>`;
+svg.innerHTML=h;if(p)panel();report();save()}
+
+function panel(){
+$('nang').value=S.north;$('nval').textContent=S.north+'\u00b0';
+document.querySelectorAll('[data-n]').forEach(bt=>bt.classList.toggle('on',+bt.dataset.n===S.north));
+$('ovl').checked=S.overlay;
+const r=S.rooms.find(o=>o.id===S.sel),it=S.items.find(o=>o.id===S.sel),box=$('sel');
+if(r){const e=evalRoom(r);box.innerHTML=`<label class="hint" for="slab">Name</label><input id="slab" type="text" value="${esc(r.label)}"><label class="hint" for="styp">Type</label><select id="styp">${Object.entries(RT).map(([k,v])=>`<option value="${k}"${k===r.type?' selected':''}>${v.l}</option>`).join('')}</select><div class="verdict"><span class="v ${e.v}">${VT[e.v]}</span> \u2014 ${esc(e.where)}<br><small>${RT[r.type].t}</small></div><button id="sdel" type="button">Remove room</button>`;
+$('slab').oninput=ev=>{r.label=ev.target.value;svgOnly()};$('slab').onfocus=()=>push();
+$('styp').onchange=ev=>{push();r.type=ev.target.value;draw()};$('sdel').onclick=()=>{push();S.rooms=S.rooms.filter(o=>o!==r);S.sel=null;draw()}}
+else if(it){const e=evalItem(it),rule=IT[it.k];box.innerHTML=`<b>${rule.l}</b><div class="verdict"><span class="v ${e.v}">${VT[e.v]}</span> \u2014 ${esc(e.where)}<br><small>${rule.t}</small></div><p class="hint">Best: ${rule.g.map(d=>DN[d]).join(', ')}${rule.m==='wall'?' wall':rule.m==='room'?' part of the room':''}. Highlighted on the plan.</p><button id="sdel" type="button">Remove item</button>`;
+$('sdel').onclick=()=>{push();S.items=S.items.filter(o=>o!==it);S.sel=null;S.hl=null;draw()}}
+else box.innerHTML='<p class="hint">Tap a room or an item on the plan to see its direction and advice.</p>';
+$('items').innerHTML=Object.entries(IT).map(([k,v])=>{const p=S.items.filter(o=>o.k===k);const e=p[0]&&evalItem(p[0]);
+return`<li><div>${v.l}<small>${e?`<span class="v ${e.v}">${VT[e.v]}</span> \u00b7 ${esc(e.where)}`:'Best: '+v.g.map(d=>DN[d]).join(', ')+(v.m==='wall'?' wall':v.m==='room'?' of its room':'')}</small></div><button type="button" data-add="${k}">${p.length?'Add another':'Place'}</button></li>`}).join('')}
+function svgOnly(){draw(false)}
+
+function report(){
+const rows=[...S.rooms.map(r=>{const e=evalRoom(r);return{n:r.label,w:e.where,v:e.v,a:RT[r.type].t}}),...S.items.map(it=>{const e=evalItem(it);return{n:IT[it.k].l,w:e.where,v:e.v,a:IT[it.k].t}})];
+const order={bad:0,ok:1,good:2};rows.sort((a,b)=>order[a.v]-order[b.v]);
+const c=k=>rows.filter(r=>r.v===k).length;
+$('rtitle').textContent=c('bad')?`${c('bad')} thing${c('bad')>1?'s':''} to fix, ${c('good')} already well placed`:rows.length?'Everything sits in a good or acceptable direction':'Your Vastu check';
+$('score').innerHTML=`<div class="g"><b>${c('good')}</b>Good</div><div class="o"><b>${c('ok')}</b>Acceptable</div><div class="x"><b>${c('bad')}</b>Avoid</div>`;
+$('rep').tBodies[0].innerHTML=rows.map(r=>`<tr><td><b>${esc(r.n)}</b></td><td>${esc(r.w)}</td><td><span class="v ${r.v}">${VT[r.v]}</span></td><td>${r.a}</td></tr>`).join('');
+S._rows=rows}
+
+// pointer handling
+let drag=null;
+const pt=e=>{const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return{x:q.x/U,y:q.y/U}};
+svg.addEventListener('pointerdown',e=>{const t=e.target.closest('[data-r],[data-h],[data-i]');const p=pt(e);
+if(!t){S.sel=null;S.hl=null;draw();return}
+e.preventDefault();const before=JSON.stringify(S);
+if(t.dataset.h){const r=S.rooms.find(o=>o.id===t.dataset.h);drag={k:'h',o:r,before}}
+else if(t.dataset.r){const r=S.rooms.find(o=>o.id===t.dataset.r);S.sel=r.id;S.hl=null;drag={k:'r',o:r,dx:p.x-r.x,dy:p.y-r.y,before}}
+else{const it=S.items.find(o=>o.id===t.dataset.i);S.sel=it.id;S.hl=IT[it.k].m==='zone'?IT[it.k].g:null;drag={k:'i',o:it,dx:p.x-it.x,dy:p.y-it.y,before}}
+draw()});
+addEventListener('pointermove',e=>{if(!drag)return;const p=pt(e),o=drag.o,cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+if(drag.k==='r'){o.x=cl(Math.round(p.x-drag.dx),0,GW-o.w);o.y=cl(Math.round(p.y-drag.dy),0,GH-o.h)}
+else if(drag.k==='h'){o.w=cl(Math.round(p.x-o.x),2,GW-o.x);o.h=cl(Math.round(p.y-o.y),2,GH-o.y)}
+else{o.x=cl(Math.round((p.x-drag.dx)*4)/4,1,GW-1);o.y=cl(Math.round((p.y-drag.dy)*4)/4,.7,GH-.7)}
+draw()});
+addEventListener('pointerup',()=>{if(!drag)return;const b=drag.before;drag=null;const now=JSON.stringify({...S,sel:null,hl:null,_rows:null}),was=JSON.stringify({...JSON.parse(b),sel:null,hl:null,_rows:null});if(now!==was){hist.push(b);$('undo').disabled=false}});
+
+// controls
+document.querySelectorAll('[data-n]').forEach(bt=>bt.onclick=()=>{push();S.north=+bt.dataset.n;draw()});
+$('nang').addEventListener('pointerdown',push);$('nang').addEventListener('keydown',push);
+$('nang').oninput=e=>{S.north=+e.target.value;draw()};
+$('compgo').onclick=()=>{const v=parseFloat($('comp').value);if(isNaN(v))return;push();S.north=Math.round(((360-v)%360+360)%360);draw()};
+$('ovl').onchange=e=>{S.overlay=e.target.checked;draw()};
+$('rtype').innerHTML=Object.entries(RT).map(([k,v])=>`<option value="${k}">${v.l}</option>`).join('');
+$('radd').onclick=()=>{push();const k=$('rtype').value,b=bbox();const r={id:nid('r'),type:k,label:RT[k].l,x:Math.min(GW-6,Math.round(b.x+b.w/2-3)),y:Math.min(GH-4,Math.round(b.y+b.h/2-2)),w:6,h:4};S.rooms.push(r);S.sel=r.id;draw()};
+$('items').onclick=e=>{const k=e.target.dataset?.add;if(!k)return;push();const b=bbox();const it={id:nid('i'),k,x:b.x+b.w/2,y:b.y+b.h/2};S.items.push(it);S.sel=it.id;S.hl=IT[k].m==='zone'?IT[k].g:null;draw();svg.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'})};
+$('undo').onclick=()=>{const p=hist.pop();if(!p)return;S=JSON.parse(p);$('undo').disabled=!hist.length;draw()};
+$('reset').onclick=()=>{push();S=BLANK();$('planhint').textContent='Drag the room, resize it from its corner, and add more rooms on the right.';draw()};
+$('sample').onclick=()=>{push();S=SAMPLE();draw()};
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='z'&&!/INPUT|SELECT/.test(document.activeElement.tagName)){e.preventDefault();$('undo').click()}});
+$('copy').onclick=async()=>{const t=['Vastu check (north is '+S.north+'\u00b0 on the sketch)',...S._rows.map(r=>`- ${r.n}: ${r.w} \u2014 ${VT[r.v]}. ${r.a}`)].join('\n');
+try{await navigator.clipboard.writeText(t);$('copied').textContent='Copied.'}catch(err){$('copied').textContent='Copy was blocked by the browser.'}};
+addEventListener('claude:export',e=>e.detail.setRows('#rep',(S._rows||[]).map(r=>({'Room or item':r.n,'Where it is now':r.w,'Verdict':VT[r.v],'Advice':r.a}))));
+$('reft').innerHTML=REF.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+
+function start(d){let s=d&&d.rooms?d:null;if(!s){try{s=JSON.parse(localStorage.getItem('vastu-plan-v1'))}catch(e){}}
+S=s&&s.rooms?s:SAMPLE();S.sel=null;S.hl=null;uid=1+Math.max(0,...[...S.rooms,...S.items].map(o=>parseInt(o.id.slice(1))||0));
+$('undo').disabled=true;draw()}
+window.claude?.hot?.snapshot?.(()=>({...S,_rows:null}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??null);
+}
+</script>
+</body>
+</html>

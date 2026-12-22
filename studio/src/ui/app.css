@@ -215,3 +215,12 @@ textarea { font: inherit; color: var(--ink); background: var(--panel); border: 1
 .plan .label .verdict { font-weight: 700; }
 .plan .label text { paint-order: stroke; stroke: var(--bg); stroke-width: 0.22em; stroke-linejoin: round; }
 .plan .item-l { fill: var(--ink); font-weight: 600; paint-order: stroke; stroke: var(--bg); stroke-width: 0.3em; stroke-linejoin: round; }
+
+.scroll { overflow-x: auto; }
+.compare .chips { margin-bottom: 1rem; }
+.table.cmp th[scope='row'] { font-weight: 600; color: var(--muted); width: 13rem; }
+.table.cmp td { vertical-align: top; min-width: 12rem; }
+.table.cmp td.win { background: color-mix(in srgb, var(--good) 10%, transparent); }
+.table.cmp .small { font-size: 0.85rem; margin-top: 0.25rem; }
+.meter { height: 6px; border-radius: 99px; background: var(--line); margin: 0.3rem 0; overflow: hidden; }
+.meter span { display: block; height: 100%; background: var(--accent); }

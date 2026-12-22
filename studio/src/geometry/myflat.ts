@@ -78,5 +78,5 @@ export function myFlatPlan(): PlanDoc {
     { id: 'd3', x1: kitchen.x, y1: kitchen.y, x2: kitchen.x, y2: kitchen.y + kitchen.h, off: -1.8 },
     { id: 'd4', x1: master.x, y1: master.y, x2: master.x + master.w, y2: master.y, off: 1.8 },
   ];
-  return { v: 2, name: 'Flat H903, 9th floor (from your drawing)', units: 'ft', north: 0, wallT: OUTER, floors: [{ ...floor, items, marks, dims }] };
+  return { v: 2, name: 'Flat H903, 9th floor (from your drawing)', flatNo: 'H903', units: 'ft', north: 0, wallT: OUTER, floors: [{ ...floor, items, marks, dims }] };
 }

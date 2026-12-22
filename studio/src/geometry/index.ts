@@ -12,3 +12,5 @@ export * from './draft';
 export * from './floorOps';
 export * from './arcs';
 export * from './myflat';
+export * from './numerology';
+export * from './score';

@@ -36,7 +36,7 @@ export function samplePlan(): PlanDoc {
   const living = rooms[3] as Room;
   floor.items.push({ id: 'i1', kind: 'mdoor', x: living.x - OUTER / 2, y: living.y + living.h / 2, w: 3.5, d: OUTER, rot: 90 });
   floor.marks.push({ id: 'm1', kind: 'door', x: living.x - OUTER / 2, y: living.y + living.h / 2 });
-  return { v: 2, name: 'Flat H903 (sketch)', units: 'ft', north: 0, wallT: OUTER, floors: [floor] };
+  return { v: 2, name: 'Flat H903 (sketch)', flatNo: 'H903', units: 'ft', north: 0, wallT: OUTER, floors: [floor] };
 }
 
 /** A floor with walls built round its rooms, and walls that follow the rooms. */

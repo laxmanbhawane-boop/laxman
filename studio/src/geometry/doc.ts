@@ -141,6 +141,7 @@ export function readPlan(input: unknown): PlanDoc {
   return {
     v: 2,
     name: str(o.name) || 'Untitled plan',
+    ...(str(o.flatNo, 20).trim() ? { flatNo: str(o.flatNo, 20).trim() } : {}),
     units: o.units === 'm' ? 'm' : 'ft',
     north: num(o.north) ? ((o.north % 360) + 360) % 360 : 0,
     wallT: num(o.wallT) && o.wallT > 0 && o.wallT <= 3 ? o.wallT : 0.75,
@@ -254,7 +255,7 @@ export function importPrototype(input: unknown): ImportReport {
     rooms, walls: auto ? wallsFromRooms(rooms, wallT, wid) : walls, items, marks, dims, notes: texts, lines, autoWalls: auto,
   };
   if (auto) notes.push('Walls were built round the rooms');
-  const plan: PlanDoc = { v: 2, name: str(o.name) || 'Imported plan', units: o.units === 'm' ? 'm' : 'ft', north: num(o.north) ? ((o.north % 360) + 360) % 360 : 0, wallT, floors: [floor] };
+  const plan: PlanDoc = { v: 2, name: str(o.name) || 'Imported plan', ...(str(o.flat, 20).trim() ? { flatNo: str(o.flat, 20).trim() } : {}), units: o.units === 'm' ? 'm' : 'ft', north: num(o.north) ? ((o.north % 360) + 360) % 360 : 0, wallT, floors: [floor] };
   return { plan, notes };
 }
 

@@ -189,6 +189,10 @@ export function PlanPanel({ doc, floor, onDoc, onFloor, onRebuild, onDeleteFloor
       </section>
       <section>
         <h2>Plan</h2>
+        <label className="field">
+          <span>Flat number (for Compare flats and numerology)</span>
+          <input value={doc.flatNo ?? ''} placeholder="D 1301" onChange={(e) => onDoc({ ...doc, flatNo: e.target.value.slice(0, 20) || undefined })} />
+        </label>
         <LengthInput label="Outer wall thickness" value={doc.wallT} units={doc.units} min={1 / 12} onChange={(wallT) => onDoc({ ...doc, wallT })} />
         <label className="field">
           <span>North (degrees clockwise from the top)</span>

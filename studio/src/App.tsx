@@ -8,6 +8,7 @@ import { SignIn } from './ui/SignIn';
 import { Projects } from './ui/Projects';
 import { Editor } from './ui/Editor';
 import { Admin } from './ui/Admin';
+import { Compare } from './ui/Compare';
 
 /** This browser's storage, or memory when storage is blocked (private mode, some frames). */
 function browserStorage() {
@@ -21,7 +22,7 @@ function browserStorage() {
   }
 }
 
-type Screen = { k: 'plans' } | { k: 'edit'; project: Project } | { k: 'admin' };
+type Screen = { k: 'plans' } | { k: 'edit'; project: Project } | { k: 'admin' } | { k: 'compare' };
 
 export function App() {
   const [user, setUser] = useState<User | null | undefined>(supabase ? undefined : LOCAL_USER);
@@ -60,6 +61,7 @@ export function App() {
         <strong className="brand">Vastu plan studio</strong>
         <nav>
           <button type="button" className={screen.k === 'plans' ? 'ghost on' : 'ghost'} onClick={() => setScreen({ k: 'plans' })}>My plans</button>
+          <button type="button" className={screen.k === 'compare' ? 'ghost on' : 'ghost'} onClick={() => setScreen({ k: 'compare' })}>Compare flats</button>
           {supabase && (user.role === 'admin' || user.role === 'super_admin') && (
             <button type="button" className={screen.k === 'admin' ? 'ghost on' : 'ghost'} onClick={() => setScreen({ k: 'admin' })}>People</button>
           )}
@@ -73,7 +75,7 @@ export function App() {
         </p>
       )}
       {err && <p className="banner warn" role="alert">{err}</p>}
-      {screen.k === 'admin' && supabase ? <Admin db={supabase} me={user} /> : <Projects store={store} onOpen={open} />}
+      {screen.k === 'admin' && supabase ? <Admin db={supabase} me={user} /> : screen.k === 'compare' ? <Compare store={store} onOpen={open} /> : <Projects store={store} onOpen={open} />}
     </div>
   );
 }

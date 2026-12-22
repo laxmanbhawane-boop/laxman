@@ -142,6 +142,8 @@ export interface PlanDocV1 {
 export interface PlanDoc {
   v: 2;
   name: string;
+  /** The flat or house number, such as "D 1301", for the comparison and numerology. */
+  flatNo?: string;
   units: Units;
   /** Degrees clockwise from the top of the drawing to true north. */
   north: number;
